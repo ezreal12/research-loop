@@ -3,12 +3,24 @@
 param(
   [Parameter(Mandatory)][string]$Exp,       # experiments/<name>
   [Parameter(Mandatory)][string]$HypId,
-  [string]$Direction = "lower"
+  [string]$Direction = ""                    # auto-detected from program.md if empty
 )
 $ErrorActionPreference = "Stop"
 try { [Console]::OutputEncoding = [Text.Encoding]::UTF8 } catch {}
 $here = Split-Path -Parent $PSCommandPath
 $root = Resolve-Path (Join-Path (Split-Path -Parent $here) $Exp)
+
+# Auto-detect Direction from program.md if not provided.
+if (-not $Direction -or $Direction -eq "") {
+  $prog = Get-Content (Join-Path $root "program.md") -Raw -EA SilentlyContinue
+  if ($prog -and $prog -match '방향:\s*(higher|lower)') {
+    $Direction = $Matches[1]
+  } else {
+    # Fall back to legacy default. Emit a notice so silent fallback doesn't surprise users.
+    $Direction = "lower"
+    Write-Output "  [warn] -Direction not provided and program.md has no '방향:' line; defaulting to '$Direction'"
+  }
+}
 
 # 1) Run the evaluator, take the last metric= line
 $out = & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $root "eval/run.ps1") -Root $root 2>&1
