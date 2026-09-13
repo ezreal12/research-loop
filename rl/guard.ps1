@@ -1,4 +1,4 @@
-﻿# 보호 파일 무결성 검사. 탐지 방식 격리의 핵심.
+# Integrity check for protected files. Core of detection-based isolation.
 param([Parameter(Mandatory)][string]$Root, [switch]$Seal)
 $ErrorActionPreference = "Stop"
 try { [Console]::OutputEncoding = [Text.Encoding]::UTF8 } catch {}
