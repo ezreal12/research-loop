@@ -120,3 +120,15 @@
   2. default seed=42 결과 변동 (예: local_pass_total != 2553) ⇒ reproducibility 깨짐 ⇒ 가설 기각.
 - 수정 대상: subject/run.ps1 (param Secret, secret resolution, Get-Signature to HMAC)
 - 상태: queued
+
+## H-011
+- 근거: INTERNAL_BACKLOG.md P1-4.11 (fail-closed 모드). [배경: invariant 위반 시 현재 default 동작은 sk
+ip — 운영자가 "당장 멈춰라" 를 명시적으로 요청할 수 없음.]
+- 주장: -FailClosed switch 추가. fail-closed 시 invariant 위반 발견 즉시 exit 5.
+- 예측: (a) -FailClosed 없이 failure mode → 정상 완료 exit 0. (b) -FailClosed + failure mode → exit 5, output.txt 미작성. (c) -FailClosed + clean mode → exit 0 (no violation).
+- 측정: fail_closed verification (default + switch on).
+- 반증 조건:
+  1. -FailClosed + failure mode 가 exit 5 가 아님 ⇒ abort 로직 미작동.
+  2. -FailClosed 없이 failure mode 가 exit 0 이 아니거나 output 누락 ⇒ 회귀.
+- 수정 대상: subject/run.ps1 ([bool]→[switch] $FailClosed, L208-211 exit 5 분기)
+- 상태: queued

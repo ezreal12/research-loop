@@ -29,7 +29,13 @@ param(
     # A4 (INTERNAL_BACKLOG.md P1-A4): HMAC secret. Defaults to env var SF_BISIM_SECRET.
 
     # If neither is set, falls back to a deterministic 32-byte default (dev-only; emits warning).
-    [string]$Secret = ''
+    [string]$Secret = '',
+    # 4.11 (INTERNAL_BACKLOG.md P1-4.11): fail-closed mode. Switches the policy on
+
+    # how the simulator reacts to a global-invariant violation detected at the end
+    # of a run. -FailClosed=$true aborts immediately with exit 5; default (= open)
+    # records the violation but keeps running subsequent runs.
+    [switch]$FailClosed = $false
 )
 
 $ErrorActionPreference = "Stop"
@@ -181,16 +187,27 @@ $localPassThisRun = 0
     }
 
     # Final global invariant check
+    # 4.11 (INTERNAL_BACKLOG.md P1-4.11): if FailClosed is set and the invariant
+    # is violated on this run, abort immediately with exit 5 instead of continuing.
     $globalHeld = $true
+    $violationReason = $null
     $keyOwner = @{}
     foreach ($m in $globalMem) {
         $probe = @{ etype=$m.etype; color=$m.color; status=$m.status }
-        if (-not (Is-Conformant $probe)) { $globalHeld = $false; break }
+        if (-not (Is-Conformant $probe)) { $globalHeld = $false; $violationReason = "non-conformant: $($m.etype)/$($m.color)/$($m.status)"; break }
         $k = $m.etype + '|' + $m.color
         if ($keyOwner[$k] -and $keyOwner[$k] -ne $m.sig) {
-            $globalHeld = $false; break
+            $globalHeld = $false
+            $existingShort = $keyOwner[$k].Substring(0, [Math]::Min(8, $keyOwner[$k].Length))
+            $incomingShort = $m.sig.Substring(0, [Math]::Min(8, $m.sig.Length))
+            $violationReason = ("key conflict at {0}: {1} vs {2}" -f $k, $existingShort, $incomingShort)
+            break
         }
         $keyOwner[$k] = $m.sig
+    }
+    if (-not $globalHeld -and $FailClosed) {
+        Write-Output "ABORT (fail-closed): invariant violation — $violationReason"
+        exit 5
     }
 
     $localPassTotal  += $localPassThisRun
