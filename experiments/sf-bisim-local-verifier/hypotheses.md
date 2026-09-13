@@ -173,3 +173,17 @@ ip — 운영자가 "당장 멈춰라" 를 명시적으로 요청할 수 없음.
 - 수정 대상: subject/run.ps1 (Test-Invariant 헬퍼, per-tick probe, summary 라인)
 - 상태: queued
 
+
+## H-015
+- 근거: INTERNAL_BACKLOG.md P2-2.8 (§5.8 bounded comm scalability). [배경: Zaichyk §5.8 의 communication cost Θ(d) 가정이 검증 안 됨. simulator 가 N 확대 시 어떻게 점차하는지 불명.]
+- 주장: subject/scalability_bench.ps1 — N ∈ {6, 12, 24, 48}, Runs=3, Ticks=30, alternating failure mode 로 local_pass_total (proxy for proposal count) + wall-clock elapsed_ms 측정. 로컬 N scaling (proposal per agent bounded by 12-cell lattice) 가 선형 또는 sub-linear 이어야 함.
+- 예측: (a) bench 는 4개 JSON 라인 출력, 전부 {elapsed_ms, N, runs, ticks, local_pass_total, ...}. (b) local_pass_total ratio 가 인접 N 에서 4x±0.5x 범위 (이론 4x ⇒ 2x per 2x doubling). (c) eval metric 회귀 없음 (bench 는 stand-alone artifact, run.ps1 의 default path 미변경).
+- 측정: scalability_bench.ps1 직접 실행 + 결과 inspection.
+- 반증 조건:
+  1. bench 가 N=48 에서 hang 또는 crash ⇒ wiring 오류.
+  2. local_pass_total ratio 가 인접 N 간 4x 초과 (super-linear ⇒ 단순 → 복잡 알고리즘 미학 없음) ⇒ 단순 bound 깨짐.
+  3. eval metric 이 1.0 이 아니면 회귀.
+- 수정 대상: subject/scalability_bench.ps1 (신규 65 lines)
+- 상태: queued
+
+
