@@ -232,3 +232,17 @@ ability=pass 유지.
 
 
 
+
+
+## H-019
+- 근거: INTERNAL_BACKLOG.md P2-10.2 (자세한 에러 메시지). [배경: invariant 위반 시 출력은 테스트-호환성이 높은 간단한 reason 한 줄 ('non-conformant: ...'). 운영자가 위반 맥락 (agent, sig, 직전 memory entry) 을 얻으려면 로컬 디버깅이 필요.]
+- 주장: subject/run.ps1 에 Write-VerboseLogEntry 헬퍼 추가 — Test-Invariant 위반 때마다 subject/log/verbose.log 에 'VERIFIER-VERBOSE|ts=...|source=per_tick|run=...|tick=...|reason=...|offending_idx=...|prev_sig=...|off_sig=...' 로컬 기록. stdout 에 안 찍음, eval path 와 격리. summary 에 verbose_log_lines=N 추가.
+- 예측: (a) default args → baseline 모든 지표 유지 (local_pass_total=2553, monotonicity_violations=5) + verbose_log_lines=10 (per-tick 위반 및 final 위반 합). (b) eval metric 1.0 유지. (c) subject/log/verbose.log 파일 존재, 구조화 VERIFIER-VERBOSE 라인 있음.
+- 측정: parse_check + default-args sanity 실행.
+- 반증 조건:
+  1. parse_check FAIL.
+  2. baseline 다른 값 (eval 회귀).
+  3. eval metric 1.0 아님.
+- 수정 대상: subject/run.ps1 (Write-VerboseLogEntry 헬퍼, per-tick hook, final hook, verbose_log_lines 집계).
+- 상태: queued
+

@@ -137,6 +137,41 @@ function Test-Invariant {
     return @{ held = $held; reason = $reason }
 }
 
+# P2-10.2 (INTERNAL_BACKLOG.md P2-10.2): verbose error logger.
+# Appends a structured VERIFIER-VERBOSE line to subject/verbose.log whenever an
+# invariant violation occurs. Off the eval/run.ps1 stdout path so back-compat
+# metric=1 stays intact. Counter emitted as verbose_log_lines=<N> in output.txt.
+function Write-VerboseLogEntry {
+    param(
+        [string]$Source,        # 'per_tick' or 'final'
+        [int]$Run,
+        $Tick,                   # int or string ('last')
+        [string]$Reason,
+        [array]$Mem
+    )
+    $logDir = Join-Path $Root 'subject/log'
+    if (-not (Test-Path $logDir)) { New-Item -ItemType Directory -Path $logDir -Force | Out-Null }
+    $logPath = Join-Path $logDir 'verbose.log'
+    $ts = [DateTime]::UtcNow.ToString('o')
+    # Find the offending entry index by scanning $Mem for known reason substrings.
+    $offending = -1
+    for ($i = 0; $i -lt $Mem.Count; $i++) {
+        $probeKey1 = "$($Mem[$i].etype)/$($Mem[$i].color)/$($Mem[$i].status)"
+        if ($Reason -match [regex]::Escape($probeKey1)) { $offending = $i; break }
+        $probeKey2 = "$($Mem[$i].etype)|$($Mem[$i].color)"
+        if ($Reason -match [regex]::Escape($probeKey2)) { $offending = $i; break }
+    }
+    $offSig = if ($offending -ge 0 -and $offending -lt $Mem.Count) { $Mem[$offending].sig } else { '' }
+    $prevSig = ''
+    if ($offending -ge 1 -and ($offending - 1) -lt $Mem.Count) {
+        $prevSig = $Mem[$offending - 1].sig
+    }
+    $line = "VERIFIER-VERBOSE|ts=$ts|source=$Source|run=$Run|tick=$Tick|reason=" +
+            ($Reason -replace '\|','/') + "|offending_idx=$offending|prev_sig=$prevSig|off_sig=$offSig"
+    [IO.File]::AppendAllText($logPath, $line + "`n", (New-Object Text.UTF8Encoding($false)))
+    $script:verboseLogLines++
+}
+
 # --- Run ---
 $totalRuns         = $Runs
 $nAgents           = $N
@@ -153,6 +188,9 @@ $monotonicityViolations = 0
 # P2-3.5 (INTERNAL_BACKLOG.md P2-3.5): aggregate agent_id collision counter.
 # Summed across runs. With the default 1-prefix-per-agent derivation this stays 0.
 $agentIdCollisions = 0
+# P2-10.2 (INTERNAL_BACKLOG.md P2-10.2): aggregate counter for verbose error entries.
+# Increments inside Write-VerboseLogEntry each time an invariant violation fires.
+$verboseLogLines = 0
 
 # chain head — initially "GENESIS" placeholder.
 $chainHead = '0000000000000000000000000000000000000000000000000000000000000000'
@@ -256,13 +294,19 @@ for ($run = 0; $run -lt $Runs; $run++) {
     # run-end. We DO NOT abort on per-tick violations (only the final check is
     # fail-closed-eligible). Count them for observability.
     $tickCheck = Test-Invariant -mem $globalMem
-    if (-not $tickCheck.held) { $runPerTickViolations++ }
+    if (-not $tickCheck.held) {
+        $runPerTickViolations++
+        Write-VerboseLogEntry -Source 'per_tick' -Run $run -Tick $tick -Reason $tickCheck.reason -Mem $globalMem
+    }
 
 # Final global invariant check via shared helper (P2-A6). fold in per-tick count.
 $monotonicityViolations += $runPerTickViolations
 $finalCheck = Test-Invariant -mem $globalMem
 $globalHeld = $finalCheck.held
 $violationReason = $finalCheck.reason
+if (-not $globalHeld) {
+    Write-VerboseLogEntry -Source 'final' -Run $run -Tick 'last' -Reason $violationReason -Mem $globalMem
+}
 
     if (-not $globalHeld -and $FailClosed) {
         Write-Output "ABORT (fail-closed): invariant violation — $violationReason"
@@ -332,7 +376,8 @@ $lines = @(
     "monotonicity_violations=$monotonicityViolations",
     "ntp_observed_skew_ms=$NtpOffsetMs",
     "leap_second_applied=$LeapSecondTick",
-    "agent_id_collisions=$agentIdCollisions"
+    "agent_id_collisions=$agentIdCollisions",
+    "verbose_log_lines=$verboseLogLines"
 )
 [IO.File]::WriteAllText($path, ($lines -join "`n"), (New-Object Text.UTF8Encoding($false)))
 Write-Output ("wrote " + $path)
@@ -345,3 +390,4 @@ Write-Output ("  monotonicity_violations=$monotonicityViolations")
 Write-Output ("  ntp_observed_skew_ms=$NtpOffsetMs")
 Write-Output ("  leap_second_applied=$LeapSecondTick")
 Write-Output ("  agent_id_collisions=$agentIdCollisions")
+Write-Output ("  verbose_log_lines=$verboseLogLines")
