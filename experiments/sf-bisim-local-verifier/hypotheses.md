@@ -202,4 +202,19 @@ pTickDelta 로 교정. default = 0 / -1 → base 확정 시 시드=42 결과 그
 - 상태: queued
 
 
+## H-017
+- 근거: INTERNAL_BACKLOG.md P2-3.5 (agent_id uniqueness). [배경: 현재 agent_id 합성 ("a$ai") 만 있고 uniqueness 자가검증 없음.]
+- 주장: subject/run.ps1 에 [string[]] $AgentIdPrefixes = @() 추가. default → 'a0'..'aN-1' (unique). N>prefixes → 모듈러 래핑 (충돌 가능). per-run extras-based 충돌 카운터 ($AgentIds.Count - $idSet.Count) 추가. summary output.txt 에 agent_id_collisions=N 라인 추가.
+- 예측: (a) default args → agent_id_collisions=0, 다른 baseline (local_pass_total=2553, monotonicity_violations=5) 유지. (b) eval metric 1.0 유지. (c) port
+ability=pass 유지.
+- 측정: parse_check + default-args sanity 실행.
+- 반증 조건:
+  1. parse_check FAIL (param-block 중괄호 깨짐).
+  2. default args 에서 agent_id_collisions 변경 ⇒ baseline 재현성 깨짐.
+  3. eval metric 회귀.
+- 수정 대상: subject/run.ps1 ($AgentIdPrefixes, $AgentIds, $agentIdCollisions, summary 라인).
+- 상태: queued
+
+
+
 

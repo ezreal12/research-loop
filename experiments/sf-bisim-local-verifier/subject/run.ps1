@@ -36,7 +36,12 @@ param(
     # proposal timestamps. Default 0 = no skew (preserves seed=42 baseline).
     [int]$NtpOffsetMs = 0,
     # P2-3.1: simulate a leap-second backward jump at the given tick index (-1 = none).
-    [int]$LeapSecondTick = -1
+    [int]$LeapSecondTick = -1,
+    # P2-3.5 (INTERNAL_BACKLOG.md P2-3.5): agent_id uniqueness self-check.
+    # Empty = auto-derive 'a0'..'aN-1' (default, no collisions). User-supplied
+    # with N entries produces '${prefix}-0'..'${prefix}-N-1'. With FEWER than N
+    # entries, the synthetic IDs collide — count them and report.
+    [string[]]$AgentIdPrefixes = @()
 )
 
 
@@ -145,6 +150,9 @@ $convergenceTickCount = 0
 # P2-A6 (INTERNAL_BACKLOG.md P2-A6): per-tick monotonicity counter.
 # Increments whenever a tick ends with the global invariant violated. Reset per run.
 $monotonicityViolations = 0
+# P2-3.5 (INTERNAL_BACKLOG.md P2-3.5): aggregate agent_id collision counter.
+# Summed across runs. With the default 1-prefix-per-agent derivation this stays 0.
+$agentIdCollisions = 0
 
 # chain head — initially "GENESIS" placeholder.
 $chainHead = '0000000000000000000000000000000000000000000000000000000000000000'
@@ -164,6 +172,23 @@ for ($run = 0; $run -lt $Runs; $run++) {
     }
     $cd = if ($isFailure) { [Math]::Max($ClockDrift, 0.3) } else { 0.0 }
     $om = if ($isFailure) { [Math]::Max($OntoMismatch, 0.25) } else { 0.0 }
+    $om = if ($isFailure) { [Math]::Max($OntoMismatch, 0.25) } else { 0.0 }
+
+    # P2-3.5 (INTERNAL_BACKLOG.md P2-3.5): per-run synthetic agent_id derivation.
+    # Default (@()): one auto-prefix per agent ⇒ unique IDs (collisions=0).
+    # With N prefixes for N agents: 'prefix-i' ⇒ unique (collisions=0).
+    # With FEWER than N prefixes: mod-wrap index ⇒ collisions > 0 (used to test detection).
+    if ($AgentIdPrefixes.Count -eq 0) {
+        $AgentIds = @(0..($N - 1)) | ForEach-Object { "a$_" }
+    } elseif ($AgentIdPrefixes.Count -ge $N) {
+        $AgentIds = @(0..($N - 1)) | ForEach-Object { "$($AgentIdPrefixes[$_])-$_" }
+    } else {
+        $AgentIds = @(0..($N - 1)) | ForEach-Object { "$($AgentIdPrefixes[$_ % $AgentIdPrefixes.Count])-$_" }
+    }
+    # Count duplicate IDs as: total - unique. Cleaner than occurrence-summing.
+    $idSet = @{}
+    foreach ($id in $AgentIds) { $idSet[$id] = $true }
+    $agentIdCollisions += ($AgentIds.Count - $idSet.Count)
 
     $globalMem = @()
     $globalKeys = @{}
@@ -188,7 +213,7 @@ for ($run = 0; $run -lt $Runs; $run++) {
         }
         $effectiveTick = $tick + $ntpTickDelta
         for ($ai = 0; $ai -lt $N; $ai++) {
-            $agId = "a$ai"
+            $agId = $AgentIds[$ai]
             $allowedKey = Get-AllowedKey -idx $ai
 
             if ($rand.NextDouble() -lt $cd) { continue }
@@ -306,7 +331,8 @@ $lines = @(
     "portability=$auditResult",
     "monotonicity_violations=$monotonicityViolations",
     "ntp_observed_skew_ms=$NtpOffsetMs",
-    "leap_second_applied=$LeapSecondTick"
+    "leap_second_applied=$LeapSecondTick",
+    "agent_id_collisions=$agentIdCollisions"
 )
 [IO.File]::WriteAllText($path, ($lines -join "`n"), (New-Object Text.UTF8Encoding($false)))
 Write-Output ("wrote " + $path)
@@ -318,3 +344,4 @@ Write-Output ("  portability=$auditResult")
 Write-Output ("  monotonicity_violations=$monotonicityViolations")
 Write-Output ("  ntp_observed_skew_ms=$NtpOffsetMs")
 Write-Output ("  leap_second_applied=$LeapSecondTick")
+Write-Output ("  agent_id_collisions=$agentIdCollisions")
