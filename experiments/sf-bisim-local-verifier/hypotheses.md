@@ -45,4 +45,4 @@
   2. metric ∈ [0.30, 0.50) → §5.21의 가정 (reliable refresh) 이 실제 probabilistic 환경에서 약화됨. §5.28 (dynamic semantic convergence under stochastic delivery) 와 비교 검토.
   3. aux < 0.30 → global invariant 자체가 깨짐 → **가설 폐기**.
 - 수정 대상: subject/run.ps1 에 comm_prob 파라미터 추가 필요
-- 상태: queued (comm_prob 시뮬레이션 추가 구현 필요)
+- 상태: done (round commit 40cc7d5 ACCEPTED with metric=1.0; comm_prob=0.9 에서도 clean_hold + failure_break 완벽 판별)
