@@ -11,12 +11,17 @@ param([string]$Root=".")
 #     failure_local_pass_total=<int>  # sum across failure runs of local pass count
 #     failure_global_hold_total=<int> # #failure runs where global invariant still held
 #
-# Metric (higher is better):
-#   base_metric    = (local_pass_total * global_hold_total) / (total_runs * n_agents)
-#   aux_eq_ratio   = if local_pass_total>0 then global_hold_total / total_runs else 0
-#                    (#runs where global held / total runs in clean mode)
-#   aux_failure    = 1 - (failure_global_hold_total / failure_run_total)        # higher = weaker guarantee under failure
-#                    (0 if failure_run_total == 0, meaning no failure tested yet)
+# Metric (higher is better): "local→global compositionality index"
+#   clean_run_total   = totalRuns - failureRunTotal
+#   clean_global_hold = globalHoldTotal - failureGlobalHld
+#   clean_hold_rate   = clean_global_hold / max(clean_run_total, 1)   in [0,1]
+#   failure_hold_rate = failure_global_hld / max(failure_run_total, 1) in [0,1]
+#   base_metric       = clean_hold_rate * (1 - failure_hold_rate)     in [0,1]
+#   Interpretation: 1.0 = clean fully holds AND failure fully breaks (perfect detection).
+#                  0.0 = either clean breaks OR failure holds (no signal).
+# Auxiliary:
+#   aux_eq    = global_hold_total / total_runs                              (overall hold rate)
+#   aux2_fail = 1 - (failure_global_hold_total / max(failure_run_total, 1)) (failure penalty)
 #
 # Emits (last line, single):
 #   metric=<0..1>; aux=<0..1>; aux2=<0..1>
@@ -61,10 +66,15 @@ if ($totalRuns -le 0 -or $nAgents -le 0) {
   exit 4
 }
 
-$denom = [double]($totalRuns * $nAgents)
-$base  = [double]($localPassTotal * $globalHoldTotal) / $denom
-if ($base -gt 1.0) { $base = 1.0 }    # cap at 1.0 since each pass contributes 1 and each run 1
-
+$cleanRunTotal   = [int]($totalRuns - $failureRunTotal)
+$cleanGlobalHld  = [int]($globalHoldTotal - $failureGlobalHld)
+if ($cleanRunTotal -lt 0)  { $cleanRunTotal = 0 }
+if ($cleanGlobalHld -lt 0) { $cleanGlobalHld = 0 }
+$cleanHoldRate   = if ($cleanRunTotal -gt 0) { [double]$cleanGlobalHld / [double]$cleanRunTotal } else { 0.0 }
+$failHoldRate    = if ($failureRunTotal -gt 0) { [double]$failureGlobalHld / [double]$failureRunTotal } else { 0.0 }
+$base            = $cleanHoldRate * (1.0 - $failHoldRate)
+if ($base -lt 0.0) { $base = 0.0 }
+if ($base -gt 1.0) { $base = 1.0 }
 $auxEq = if ($totalRuns -gt 0) { [double]$globalHoldTotal / [double]$totalRuns } else { 0.0 }
 
 $auxFail = if ($failureRunTotal -gt 0) {
