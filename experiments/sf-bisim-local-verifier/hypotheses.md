@@ -159,3 +159,17 @@ ip — 운영자가 "당장 멈춰라" 를 명시적으로 요청할 수 없음.
   3. run.ps1 에서 audit 호출 시 exit code 비검증 ⇒ wiring 통과하지만 실제 못움직임.
 - 수정 대상: subject/portability_audit.ps1 (신규 173 lines), subject/run.ps1 (audit 호출 + output.txt 라인 추가)
 - 상태: queued
+
+
+## H-014
+- 근거: INTERNAL_BACKLOG.md P2-A6 (per-tick monotonicity). [배경: subject는 run 끝에서만 invariant 체크. 중간에 깨졌다 마지막에 회복하면 통과 — Zaichyk §5.2 위반 미세 진단 불가.]
+- 주장: Test-Invariant 헬퍼 추출. 매 tick 끝에 호출하여 transient 위반 횟수를 monotonicity_violations 누적. 집계 후 summary output.txt 에 라인 추가. eval regex 는 unknown key 를 silently 0 처리 ⇒ back-compat 유지.
+- 예측: (a) sanity test (Runs=2, Ticks=3, seed=42, alternating) 에서 monotonicity_violations >= 0 (대체로 0~3 사이). (b) eval metric 여전히 1.0 (regression 없음). (c) output.txt 에 monotonicity_violations=N 라인 추가.
+- 측정: parse_check.ps1 통과 + subject 직접 실행 결과.
+- 반증 조건:
+  1. parse_check FAIL (부등호 brace) ⇒ wiring 오류.
+  2. monotonicity_violations 가 항상 0 이면 probe 미동작 ⇒ wiring 실패.
+  3. eval metric 회귀 ⇒ wiring 이 summary 라인 형식 깸.
+- 수정 대상: subject/run.ps1 (Test-Invariant 헬퍼, per-tick probe, summary 라인)
+- 상태: queued
+

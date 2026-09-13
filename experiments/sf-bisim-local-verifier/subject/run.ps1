@@ -93,6 +93,36 @@ function New-ChainEntry {
     $bytes = [Text.Encoding]::UTF8.GetBytes($payload)
     $sig = [BitConverter]::ToString($h.ComputeHash($bytes)).Replace('-','').ToLower()
     return @{ prev_hash = $prevHash; ts = $ts; content = $contentJson; sig = $sig }
+    return @{ prev_hash = $prevHash; ts = $ts; content = $contentJson; sig = $sig }
+}
+
+# P2-A6 (INTERNAL_BACKLOG.md P2-A6): per-tick monotonicity helper.
+# Tests the global key-disjointness invariant over the current $globalMem.
+# Returns a hashtable: @{ held = <bool>; reason = <string|null> }.
+# Used both per-tick and at run-end so the same logic is shared.
+function Test-Invariant {
+    param([array]$mem)
+    $held = $true
+    $reason = $null
+    $keyOwner = @{}
+    foreach ($m in $mem) {
+        $probe = @{ etype=$m.etype; color=$m.color; status=$m.status }
+        if (-not (Is-Conformant $probe)) {
+            $held = $false
+            $reason = "non-conformant: $($m.etype)/$($m.color)/$($m.status)"
+            break
+        }
+        $k = $m.etype + '|' + $m.color
+        if ($keyOwner[$k] -and $keyOwner[$k] -ne $m.sig) {
+            $held = $false
+            $existingShort = $keyOwner[$k].Substring(0, [Math]::Min(8, $keyOwner[$k].Length))
+            $incomingShort = $m.sig.Substring(0, [Math]::Min(8, $m.sig.Length))
+            $reason = ("key conflict at {0}: {1} vs {2}" -f $k, $existingShort, $incomingShort)
+            break
+        }
+        $keyOwner[$k] = $m.sig
+    }
+    return @{ held = $held; reason = $reason }
 }
 
 # --- Run ---
@@ -105,6 +135,9 @@ $failureLocalPass  = 0
 $failureGlobalHld  = 0
 $convergenceTickSum = 0
 $convergenceTickCount = 0
+# P2-A6 (INTERNAL_BACKLOG.md P2-A6): per-tick monotonicity counter.
+# Increments whenever a tick ends with the global invariant violated. Reset per run.
+$monotonicityViolations = 0
 
 # chain head — initially "GENESIS" placeholder.
 $chainHead = '0000000000000000000000000000000000000000000000000000000000000000'
@@ -130,6 +163,8 @@ for ($run = 0; $run -lt $Runs; $run++) {
     $localPassThisRun = 0
     $runInvariantsHeld = $true
     $lastUpdateTick = -1
+    # P2-A6 per-run monotonicity probe counter (resets each run).
+    $runPerTickViolations = 0
 
     for ($tick = 0; $tick -lt $Ticks; $tick++) {
         for ($ai = 0; $ai -lt $N; $ai++) {
@@ -169,25 +204,21 @@ for ($run = 0; $run -lt $Runs; $run++) {
                 $lastUpdateTick = $tick
             }
         }
-    }
-
-    # Final global invariant check
-    $globalHeld = $true
-    $violationReason = $null
-    $keyOwner = @{}
-    foreach ($m in $globalMem) {
-        $probe = @{ etype=$m.etype; color=$m.color; status=$m.status }
-        if (-not (Is-Conformant $probe)) { $globalHeld = $false; $violationReason = "non-conformant: $($m.etype)/$($m.color)/$($m.status)"; break }
-        $k = $m.etype + '|' + $m.color
-        if ($keyOwner[$k] -and $keyOwner[$k] -ne $m.sig) {
-            $globalHeld = $false
-            $existingShort = $keyOwner[$k].Substring(0, [Math]::Min(8, $keyOwner[$k].Length))
-            $incomingShort = $m.sig.Substring(0, [Math]::Min(8, $m.sig.Length))
-            $violationReason = ("key conflict at {0}: {1} vs {2}" -f $k, $existingShort, $incomingShort)
-            break
         }
-        $keyOwner[$k] = $m.sig
-    }
+
+
+    # P2-A6 per-tick invariant probe: detect transient violations that resolve by
+    # run-end. We DO NOT abort on per-tick violations (only the final check is
+    # fail-closed-eligible). Count them for observability.
+    $tickCheck = Test-Invariant -mem $globalMem
+    if (-not $tickCheck.held) { $runPerTickViolations++ }
+
+# Final global invariant check via shared helper (P2-A6). fold in per-tick count.
+$monotonicityViolations += $runPerTickViolations
+$finalCheck = Test-Invariant -mem $globalMem
+$globalHeld = $finalCheck.held
+$violationReason = $finalCheck.reason
+
     if (-not $globalHeld -and $FailClosed) {
         Write-Output "ABORT (fail-closed): invariant violation — $violationReason"
         exit 5
@@ -252,7 +283,8 @@ $lines = @(
     "convergence_tick_sum=$convergenceTickSum",
     "convergence_tick_count=$convergenceTickCount",
     "chain_head=$chainHead",
-    "portability=$auditResult"
+    "portability=$auditResult",
+    "monotonicity_violations=$monotonicityViolations"
 )
 [IO.File]::WriteAllText($path, ($lines -join "`n"), (New-Object Text.UTF8Encoding($false)))
 Write-Output ("wrote " + $path)
@@ -261,3 +293,4 @@ Write-Output ("  failure_run_total=$failureRunTotal failure_local_pass_total=$fa
 Write-Output ("  convergence_tick_sum=$convergenceTickSum convergence_tick_count=$convergenceTickCount")
 Write-Output ("  chain_head=$chainHead")
 Write-Output ("  portability=$auditResult")
+Write-Output ("  monotonicity_violations=$monotonicityViolations")
