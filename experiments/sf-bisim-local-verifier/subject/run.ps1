@@ -226,6 +226,19 @@ $headPath = Join-Path $absLogDir 'chain-head'
 [IO.File]::WriteAllText($headPath, $chainHead, (New-Object Text.UTF8Encoding($false)))
 Write-Output ("chain head: " + $chainHead + " (wrote " + $headPath + ")")
 
+# P2-1.11 (INTERNAL_BACKLOG.md P2-1.11): cross-platform PS Core portability audit.
+# Run the sibling audit script and capture its result. Append `portability=<result>` to
+# output.txt so downstream consumers (verifiers, dev workflow) can detect regressions.
+$auditScript = Join-Path (Split-Path -Parent $PSCommandPath) 'portability_audit.ps1'
+$auditResult = 'fail'
+if (Test-Path $auditScript) {
+    $auditOut = & powershell -NoProfile -ExecutionPolicy Bypass -File $auditScript 2>&1
+    if ($LASTEXITCODE -eq 0) { $auditResult = 'pass' }
+    foreach ($ln in $auditOut) { Write-Output "  audit: $ln" }
+}
+
+
+
 # --- Write summary output (back-compat with eval/run.ps1) ---
 $path = Join-Path $Root "subject/output.txt"
 $lines = @(
@@ -238,7 +251,8 @@ $lines = @(
     "failure_global_hold_total=$failureGlobalHld",
     "convergence_tick_sum=$convergenceTickSum",
     "convergence_tick_count=$convergenceTickCount",
-    "chain_head=$chainHead"
+    "chain_head=$chainHead",
+    "portability=$auditResult"
 )
 [IO.File]::WriteAllText($path, ($lines -join "`n"), (New-Object Text.UTF8Encoding($false)))
 Write-Output ("wrote " + $path)
@@ -246,3 +260,4 @@ Write-Output ("  total_runs=$totalRuns n_agents=$nAgents local_pass_total=$local
 Write-Output ("  failure_run_total=$failureRunTotal failure_local_pass_total=$failureLocalPass failure_global_hold_total=$failureGlobalHld")
 Write-Output ("  convergence_tick_sum=$convergenceTickSum convergence_tick_count=$convergenceTickCount")
 Write-Output ("  chain_head=$chainHead")
+Write-Output ("  portability=$auditResult")

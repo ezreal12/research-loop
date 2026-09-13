@@ -146,3 +146,16 @@ ip — 운영자가 "당장 멈춰라" 를 명시적으로 요청할 수 없음.
 - 수정 대상: subject/run.ps1 (New-ChainEntry + per-run entry write + chain-head write)
 - 상태: queued
 
+
+
+## H-013
+- 근거: INTERNAL_BACKLOG.md P2-1.11 (cross-platform PS Core). [배경: subject는 PS 5.1 에서만 검증됨. Linux/macOS 환경에서 동일 결과 보장 안 됨.]
+- 주장: subject/portability_audit.ps1 추가 — subject/run.ps1 의 PowerShell cmdlet 및 .NET System.* 타입 사용을 정적으로 allow-list 대조하여 cross-platform 호환성을 검증. 통과 시 output.txt에 portability=pass 추가.
+- 예측: (a) audit 스크립트 단독 실행: `portability=pass` 출력, exit 0. (b) run.ps1 호출 시 output.txt에 portability=pass 라인 추가. (c) eval 호환성: `portability=...` 는 non-int 이므로 eval regex 가 silently skip, metric=1 유지.
+- 측정: portability_audit.ps1 직접 실행 + run.ps1 표준 호출 결과 확인.
+- 반증 조건:
+  1. portability_audit.ps1 가 non-Windows PS Core 에서 실제로 동일한 pass 를 내지 못함 ⇒ allow-list 부족.
+  2. audit 통과 후에도 eval metric 회귀 (audit 가 output.txt 형식을 깸) ⇒ wiring 오류.
+  3. run.ps1 에서 audit 호출 시 exit code 비검증 ⇒ wiring 통과하지만 실제 못움직임.
+- 수정 대상: subject/portability_audit.ps1 (신규 173 lines), subject/run.ps1 (audit 호출 + output.txt 라인 추가)
+- 상태: queued
