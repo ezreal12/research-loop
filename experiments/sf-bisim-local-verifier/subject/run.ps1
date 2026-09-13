@@ -19,7 +19,8 @@ param(
     [int]$N = 10,                  # number of agents
     [int]$Runs = 10,                # independent runs
     [int]$Ticks = 30,               # ticks per run
-    [double]$ClockDrift = 0.0,
+    [double]$CommProb = 1.0,        # probabilistic mode: prob that proposal is delivered to global memory (default 1.0 = deterministic)
+[double]$ClockDrift = 0.0,
     [double]$OntoMismatch = 0.0,
     [int]$Seed = 42
 )
@@ -110,6 +111,8 @@ for ($run = 0; $run -lt $Runs; $run++) {
             $existingSig = $globalKeys[$key]
             $sig = Get-Signature -agentId $agId -e $prop -tick $tick
 
+            # CommProb gate (probabilistic mode: message drop with prob 1-CommProb)
+            if ($rand.NextDouble() -gt $CommProb) { continue }
             if ($existingSig -and $existingSig -ne $sig) {
                 # Conflict on this key
                 if ($isFailure) {
