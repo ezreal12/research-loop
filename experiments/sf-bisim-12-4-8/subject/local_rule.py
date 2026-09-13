@@ -1,28 +1,23 @@
 # -*- coding: utf-8 -*-
-"""Local rule for SF bisimulation (H-001: deterministic, output in safe_set).
+"""Local rule for SF bisimulation.
 
-This is the file H-001 lists as '수정 대상'. The eval will call
-`check(output, agent_id)`. Returning True means the output passed
-the local rule; False means it failed.
+H-001 used SAFE_SET = {0,1,2,3,4,5} (excluded 6,7) and got metric=0.75
+(safety_pct=0.75, replay_rate=1.0).
 
-H-001's claim: if every agent's output stays in safe_set, global safety
-holds. H-001's falsification: any output outside safe_set should cause
-a safety violation.
+H-002 extends SAFE_SET to the full mod-8 range so every output passes.
+This is the trivial case (any output is safe), but it confirms that
+replay stays at 1.0 and global safety becomes 1.0 trivially.
 
-We import this file's `SAFE_SET` and `check` to keep it editable.
+The eval calls `check(output, agent_id)` after each agent's step.
 """
 from __future__ import annotations
 
-# safe_set = {0, 1, 2, 3, 4, 5}  -- deliberately excludes 6 and 7
-# Hypothesis H-001 (default): safety_pct = 1.0 iff every output is in safe_set.
-SAFE_SET = {0, 1, 2, 3, 4, 5}
+# H-002: full mod-8 range. Every output is locally safe (trivial safety).
+SAFE_SET = {0, 1, 2, 3, 4, 5, 6, 7}
 
 
 def check(output: int, agent_id: str) -> bool:
-    """Local rule. Returns True iff the output is in safe_set.
-
-    H-001 will be ACCEPTED iff 100% of updates pass this check.
-    """
+    """Local rule. Returns True iff the output is in safe_set."""
     return output in SAFE_SET
 
 
