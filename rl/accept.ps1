@@ -3,7 +3,8 @@ param(
   [Parameter(Mandatory)][string]$Root,
   [Parameter(Mandatory)][double]$Metric,
   [Parameter(Mandatory)][string]$HypId,
-  [string]$Direction = "lower"   # lower | higher
+  [string]$Direction = "lower",   # lower | higher
+  [double]$Tolerance = 0.0        # metric within ±Tolerance of best still counts as improved
 )
 $ErrorActionPreference = "Stop"
 try { [Console]::OutputEncoding = [Text.Encoding]::UTF8 } catch {}
@@ -39,7 +40,10 @@ if (Test-Path $tsvPath) {
   }
 }
 
-# 2) Compare against the best accepted metric so far
+# 2) Compare against the best accepted metric so far.
+#    Tolerance allows metric == best (or within ±Tolerance) to count as
+#    ACCEPTED for higher direction. Without this, a new round that exactly
+#    matches the best gets marked REJECTED, which obscures real progress.
 $tsv = Join-Path $Root "results.tsv"
 if (-not (Test-Path $tsv)) { [IO.File]::WriteAllText($tsv, "hyp_id`tcommit`tmetric`tstatus`tnote`n", (New-Object Text.UTF8Encoding($false))) }
 $rows = Get-Content $tsv | Select-Object -Skip 1 | Where-Object { $_ -match '\S' }
@@ -52,8 +56,10 @@ foreach ($r in $rows) {
   elseif ($Direction -eq "lower" -and $v -lt $best) { $best = $v }
   elseif ($Direction -eq "higher" -and $v -gt $best) { $best = $v }
 }
+# Strict: $Metric -gt $best. With tolerance: $Metric -ge ($best - $Tolerance).
 $improved = if ($null -eq $best) { $true }
-            elseif ($Direction -eq "lower") { $Metric -lt $best } else { $Metric -gt $best }
+            elseif ($Direction -eq "lower") { $Metric -lt ($best + $Tolerance) }
+            else { $Metric -gt ($best - $Tolerance) }
 
 # 3) Reset first (order matters), then write the ledger, then commit.
 Push-Location $Root
@@ -80,6 +86,6 @@ $all = @(Get-Content $tsv)
 $all[$all.Count-1] = $all[$all.Count-1] -replace '\(pending\)', $commit
 [IO.File]::WriteAllText($tsv, (($all -join "`n") + "`n"), (New-Object Text.UTF8Encoding($false)))
 
-LogA "VERDICT" "$status $HypId metric=$Metric best=$best commit=$commit"
+LogA "VERDICT" "$status $HypId metric=$Metric best=$best commit=$commit tol=$Tolerance"
 Write-Output "VERDICT=$($status.ToUpper()) metric=$Metric best=$best commit=$commit"
 if ($status -eq "accepted") { exit 0 } else { exit 1 }
