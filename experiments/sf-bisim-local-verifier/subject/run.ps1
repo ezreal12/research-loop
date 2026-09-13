@@ -70,6 +70,11 @@ $globalHoldTotal   = 0
 $failureRunTotal   = 0
 $failureLocalPass  = 0
 $failureGlobalHld  = 0
+# A7 (INTERNAL_BACKLOG.md P0-A7): aggregate convergence data across all runs.
+# convergence_tick = last tick at which global memory was updated.
+# -1 = no updates ever (silent zero-state); >=0 = convergence happened.
+$convergenceTickSum = 0
+$convergenceTickCount = 0  # number of runs that saw at least one update
 
 for ($run = 0; $run -lt $Runs; $run++) {
     # A5: Failure mode is now controlled externally (was hardcoded 'alternating').
@@ -86,9 +91,12 @@ for ($run = 0; $run -lt $Runs; $run++) {
     $globalMem = @()
     $globalKeys = @{}        # "etype|color" -> sig of owner
 
-    # Per-run counters
-    $localPassThisRun = 0
+# Per-run counters
+$localPassThisRun = 0
     $runInvariantsHeld = $true
+    # A7 (INTERNAL_BACKLOG.md P0-A7): last tick at which the global memory was
+    # modified. Used to measure §5.6 liveness (slice convergence).
+    $lastUpdateTick = -1
 
     for ($tick = 0; $tick -lt $Ticks; $tick++) {
         for ($ai = 0; $ai -lt $N; $ai++) {
@@ -124,18 +132,20 @@ for ($run = 0; $run -lt $Runs; $run++) {
 
             # CommProb gate (probabilistic mode: message drop with prob 1-CommProb)
             if ($rand.NextDouble() -gt $CommProb) { continue }
-            if ($existingSig -and $existingSig -ne $sig) {
-                # Conflict on this key
-                if ($isFailure) {
-                    # Failure mode: OVERRIDE (cause global invariant to break)
-                    $globalKeys[$key] = $sig
+if ($existingSig -and $existingSig -ne $sig) {
+# Conflict on this key
+if ($isFailure) {
+# Failure mode: OVERRIDE (cause global invariant to break)
+$globalKeys[$key] = $sig
                     $globalMem += [pscustomobject]@{ sig=$sig; etype=$prop.etype; color=$prop.color; status=$prop.status; tick=$tick }
-                }
-                # Clean mode: back off (skip; local_pass still counts but no global commit)
-            } else {
-                $globalKeys[$key] = $sig
+                    $lastUpdateTick = $tick   # A7: record convergence tick
+}
+# Clean mode: back off (skip; local_pass still counts but no global commit)
+} else {
+$globalKeys[$key] = $sig
                 $globalMem += [pscustomobject]@{ sig=$sig; etype=$prop.etype; color=$prop.color; status=$prop.status; tick=$tick }
-            }
+                $lastUpdateTick = $tick       # A7: record convergence tick
+}
         }
     }
 
@@ -159,20 +169,30 @@ for ($run = 0; $run -lt $Runs; $run++) {
         $failureLocalPass += $localPassThisRun
         if ($globalHeld) { $failureGlobalHld++ }
     }
+    # A7 (INTERNAL_BACKLOG.md P0-A7): aggregate convergence_tick across runs.
+    # lastUpdateTick == -1 means "no updates" — we still count it as "converged"
+    # at tick 0 (worst-case immediate convergence) to keep the average meaningful.
+    if ($lastUpdateTick -ge 0) {
+        $convergenceTickSum += $lastUpdateTick
+        $convergenceTickCount++
+    }
 }
 
 # --- Write output -------------------------------------------------------------
 $path = Join-Path $Root "subject/output.txt"
 $lines = @(
-    "total_runs=$totalRuns",
-    "n_agents=$nAgents",
-    "local_pass_total=$localPassTotal",
-    "global_hold_total=$globalHoldTotal",
-    "failure_run_total=$failureRunTotal",
-    "failure_local_pass_total=$failureLocalPass",
-    "failure_global_hold_total=$failureGlobalHld"
+"total_runs=$totalRuns",
+"n_agents=$nAgents",
+"local_pass_total=$localPassTotal",
+"global_hold_total=$globalHoldTotal",
+"failure_run_total=$failureRunTotal",
+"failure_local_pass_total=$failureLocalPass",
+    "failure_global_hold_total=$failureGlobalHld",
+    "convergence_tick_sum=$convergenceTickSum",
+    "convergence_tick_count=$convergenceTickCount"
 )
 [IO.File]::WriteAllText($path, ($lines -join "`n"), (New-Object Text.UTF8Encoding($false)))
 Write-Output ("wrote " + $path)
 Write-Output ("  total_runs=$totalRuns n_agents=$nAgents local_pass_total=$localPassTotal global_hold_total=$globalHoldTotal")
 Write-Output ("  failure_run_total=$failureRunTotal failure_local_pass_total=$failureLocalPass failure_global_hold_total=$failureGlobalHld")
+Write-Output ("  convergence_tick_sum=$convergenceTickSum convergence_tick_count=$convergenceTickCount")

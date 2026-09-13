@@ -70,3 +70,16 @@
   2. -FailureMode=clean 에서 failure_run_total != 0 ⇒ 인터페이스 미작동 ⇒ 가설 기각.
 - 수정 대상: subject/run.ps1 (param 블록 + isFailure switch)
 - 상태: queued
+
+
+## H-007
+- 근거: INTERNAL_BACKLOG.md P0-A7 (§5.6 liveness / convergence_tick). [배경: v0.1/v0.2 초안은 safety 만 측정. Zaichyk §5.6 의 slice convergence 시간 메트릭이 잆었음.]
+- 주장: subject/run.ps1 에 `lastUpdateTick` 트랙킹 도입 + output.txt 의 두 new line (`convergence_tick_sum`, `convergence_tick_count`) 추가. alternating mode (default) 10 runs / N=10 / ticks=30 에서 convergence_tick_count = 10 (모든 run 에 update 있었음).
+- 예측: subject output.txt 의 끝 두 줄에 `convergence_tick_count=10`과 `convergence_tick_sum>=50` 출력. eval 의 metric 은 0.6-1.0 사이 이면 OK (A7 은 metric 자체를 바꾸는 게 아니라 추가 메트릭 도입).
+- 측정: subject 직접 실행 후 output.txt 끝 두 줄.
+- 반증 조건:
+  1. convergence_tick_count=0 ⇒ 로직 미작동 ⇒ 가설 기각.
+  2. convergence_tick_sum이 0 이하 ⇒ lastUpdateTick 가 안 갱신됨 ⇒ 가설 기각.
+  3. eval 이 새 field 를 ignore 함 ⇒ OK (total_runs 같은 기존 field는 여전히 match).
+- 수정 대상: subject/run.ps1 (lastUpdateTick, output lines)
+- 상태: queued
