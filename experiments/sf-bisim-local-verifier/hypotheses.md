@@ -216,5 +216,19 @@ ability=pass 유지.
 - 상태: queued
 
 
+## H-018
+- 근거: INTERNAL_BACKLOG.md P2-10.1 (시각화). [배경: subject의 핵심 지표 (chain_heads, monotonicity, portability) 가 output.txt 에 key=value 라인으로만 존재. 운영자는 줄글 숫자를 보지 못함.]
+- 주장: subject/visualize.ps1 — output.txt + subject/log/ 를 읽어 ASCII summary 출력. clean/failure 분리 비율, chain integrity (on-disk head vs output chain_head), 최근 5 run sig. PS Core에 스크립트 전체 의존성 없음.
+- 예측: (a) visualize.ps1 직접 실행 시 ASCII summary + verdict 라인 출력, exit 0. (b) eval metric 변화 없음 (read-only 스크립트). (c) input이 올바르면 chain integrity OK.
+- 측정: parse_check + visualize.ps1 직접 실행.
+- 반증 조건:
+  1. param() 위치 오류로 구문 분석 실패.
+  2. eval metric 회귀 (read-only 미성립).
+  3. integrity 판단 오류 (on-disk != output 인데 OK ”.
+- 수정 대상: subject/visualize.ps1 (신규 118 lines).
+- 상태: queued
+
+
+
 
 
