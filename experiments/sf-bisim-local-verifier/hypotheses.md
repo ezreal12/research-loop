@@ -83,3 +83,16 @@
   3. eval 이 새 field 를 ignore 함 ⇒ OK (total_runs 같은 기존 field는 여전히 match).
 - 수정 대상: subject/run.ps1 (lastUpdateTick, output lines)
 - 상태: queued
+
+
+
+## H-008
+- 근거: INTERNAL_BACKLOG.md P0-A2 (replay attack 방어). [배경: sig 가 (agentId|etype|color|status|tick) 만 hash – sequence 없음. probe-multi-prop 에서 동일 input 두 번 emit 시 sig 동일.]
+- 주장: `Get-Signature` 에 per-run monotonic `Seq` 인자 추가. 동일 input 도 distinct sig. reproducibility 도 유지 (seed=42 에서 convergence_tick_sum=145 동일).
+- 예측: subject 직접 검증에서 OLD 함수 (seq 없음)는 같은 input 두 번에 같은 sig 770bbee7. NEW 함수 (seq 인자)는 같은 input 도 5개의 distinct sig 출력. 또 subject 의 default seed=42 결과는 A7 일치 (local_pass_total=2553).
+- 측정: 합성 검증을 직접 실행 후 OLD=같은 sig, NEW=다른 sig 확인.
+- 반증 조건:
+  1. OLD/NEW 가 둘 다 같은 sig ⇒ seq 가 sig input 에 안 포함됨 ⇒ 가설 기각.
+  2. subject 에서 convergence_tick_sum 이 A7 의 145 와 다름 ⇒ reproducibility 깨짐 ⇒ 가설 기각.
+- 수정 대상: subject/run.ps1 (Get-Signature + proposalSeq counter + global var reset)
+- 상태: queued

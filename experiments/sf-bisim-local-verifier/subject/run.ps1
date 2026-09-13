@@ -55,8 +55,12 @@ function Is-Conformant {
 }
 
 function Get-Signature {
-    param($agentId, $e, $tick)
-    $s = "$agentId|$($e.etype)|$($e.color)|$($e.status)|$tick"
+    param($agentId, $e, $tick, [int]$Seq)
+    # A2 (INTERNAL_BACKLOG.md P0-A2): include a per-call monotonically increasing
+    # sequence number so that identical input tuples produce distinct signatures.
+    # Without this, an attacker can replay the same proposal and the verifier treats
+    # it as a fresh commit (cf. probe-multi-prop).
+    $s = "$agentId|$($e.etype)|$($e.color)|$($e.status)|$tick|$Seq"
     $bytes = [Text.Encoding]::UTF8.GetBytes($s)
     $hash  = [System.Security.Cryptography.SHA256]::Create().ComputeHash($bytes)
     return [BitConverter]::ToString($hash[0..3]).Replace('-','').ToLower()
@@ -75,9 +79,10 @@ $failureGlobalHld  = 0
 # -1 = no updates ever (silent zero-state); >=0 = convergence happened.
 $convergenceTickSum = 0
 $convergenceTickCount = 0  # number of runs that saw at least one update
-
 for ($run = 0; $run -lt $Runs; $run++) {
     # A5: Failure mode is now controlled externally (was hardcoded 'alternating').
+    # A2: Reset per-run proposal sequence so signatures are unique per run.
+    $proposalSeq = 0
     $isFailure = switch ($FailureMode) {
         'clean'        { $false }
         'failure'      { $true }
@@ -126,26 +131,27 @@ $localPassThisRun = 0
             if (-not (Is-Conformant $prop)) { $runInvariantsHeld = $false; continue }
 
             # global key-disjointness gate
+            $proposalSeq++   # A2: monotonic per-run counter
             $key = $prop.etype + '|' + $prop.color
             $existingSig = $globalKeys[$key]
-            $sig = Get-Signature -agentId $agId -e $prop -tick $tick
+            $sig = Get-Signature -agentId $agId -e $prop -tick $tick -Seq $proposalSeq
 
             # CommProb gate (probabilistic mode: message drop with prob 1-CommProb)
             if ($rand.NextDouble() -gt $CommProb) { continue }
-if ($existingSig -and $existingSig -ne $sig) {
-# Conflict on this key
-if ($isFailure) {
-# Failure mode: OVERRIDE (cause global invariant to break)
-$globalKeys[$key] = $sig
+            if ($existingSig -and $existingSig -ne $sig) {
+                # Conflict on this key
+                if ($isFailure) {
+                    # Failure mode: OVERRIDE (cause global invariant to break)
+                    $globalKeys[$key] = $sig
                     $globalMem += [pscustomobject]@{ sig=$sig; etype=$prop.etype; color=$prop.color; status=$prop.status; tick=$tick }
                     $lastUpdateTick = $tick   # A7: record convergence tick
-}
-# Clean mode: back off (skip; local_pass still counts but no global commit)
-} else {
-$globalKeys[$key] = $sig
+                }
+                # Clean mode: back off (skip; local_pass still counts but no global commit)
+            } else {
+                $globalKeys[$key] = $sig
                 $globalMem += [pscustomobject]@{ sig=$sig; etype=$prop.etype; color=$prop.color; status=$prop.status; tick=$tick }
                 $lastUpdateTick = $tick       # A7: record convergence tick
-}
+            }
         }
     }
 
