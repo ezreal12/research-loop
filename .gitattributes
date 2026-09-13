@@ -1,5 +1,2 @@
-*.ps1 text eol=crlf working-tree-encoding=UTF-8
-*.json text eol=lf
-*.md text eol=lf
-*.jsonl -text
-*.tsv -text
+# guard.ps1 hashes files; any EOL normalization would break the seal.
+* -text

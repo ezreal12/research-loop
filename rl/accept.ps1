@@ -43,9 +43,10 @@ $improved = if ($null -eq $best) { $true }
 # 3) Reset first (order matters), then write the ledger, then commit.
 #    Writing the ledger after reset is what keeps it alive.
 Push-Location $Root
+$prevEAP = $ErrorActionPreference; $ErrorActionPreference = "Continue"
 try {
-  if (-not $improved) { & git reset -q --hard HEAD 2>&1 | Out-Null }
-} finally { Pop-Location }
+  if (-not $improved) { & git reset -q --hard HEAD | Out-Null }
+} finally { $ErrorActionPreference = $prevEAP; Pop-Location }
 
 $status = if ($improved) { "accepted" } else { "rejected" }
 $note   = if ($null -eq $best) { "first" } else { "best=$best" }
@@ -53,11 +54,12 @@ $note   = if ($null -eq $best) { "first" } else { "best=$best" }
 & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $here "log-append.ps1") -Root $Root -HypId $HypId -Metric $Metric -Status $status | Out-Null
 
 Push-Location $Root
+$prevEAP = $ErrorActionPreference; $ErrorActionPreference = "Continue"
 try {
-  & git add -A 2>&1 | Out-Null
-  & git commit -q --allow-empty -m "$status $HypId metric=$Metric" 2>&1 | Out-Null
-  $commit = (& git rev-parse --short HEAD 2>$null)
-} finally { Pop-Location }
+  & git add -A | Out-Null
+  & git commit -q --allow-empty -m "$status $HypId metric=$Metric" | Out-Null
+  $commit = (& git rev-parse --short HEAD)
+} finally { $ErrorActionPreference = $prevEAP; Pop-Location }
 
 # Fill in the commit hash on the line just appended (only the last line is rewritten)
 $all = @(Get-Content $tsv)
