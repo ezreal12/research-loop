@@ -3,3 +3,4 @@
 {"ts":"2026-09-13T21:41:08.5966213+09:00","hyp_id":"H-002","metric":1,"status":"accepted","harness":"0.1.0"}
 {"ts":"2026-09-13T21:43:11.2976837+09:00","hyp_id":"H-003","metric":0.501,"status":"rejected","harness":"0.1.0"}
 {"ts":"2026-09-13T21:46:43.7108815+09:00","hyp_id":"H-004","metric":0.892,"status":"rejected","harness":"0.1.0"}
+{"ts":"2026-09-13T21:48:44.5386953+09:00","hyp_id":"H-005","metric":1,"status":"rejected","harness":"0.1.0"}
