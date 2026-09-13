@@ -121,11 +121,49 @@ failure_global_hold_total=<int>
 
 ## 9. 한계 (Limitations)
 
+> **2026-09-14 적대 검증 업데이트: A1-A14 는 재현 가능한 실제 결함임.**
+
+### 9.1 자체-보고 한계 (v0.1 작성 시점)
+
 1. **Simulator scope**: 10 agents, single-level key disjointness. Zaichyk 의 250-agent SAR 도메인 대비 단순화.
 2. **Bisimulation witness 미구현**: HML formula 기반 정식 witness (§S-8) 미산출. boolean placeholder 만.
 3. **Liveness 미검증**: §5.6 (slice convergence) 의 time-bound 검증 생략. safety 만 측정.
 4. **Ontology 호환성 미해결**: 같은 ontology 가정. cross-ontology bisimulation 미고려.
 5. **Reference impl 과의 비교 미실시**: SAR_MAS_sim 의 실제 도구 (`tools/theorem_validator.py`) 와 본 시뮬레이터의 출력 비교 안 함.
+
+### 9.2 적대 검증으로 발견된 결함
+
+**A1 [critical] N≥6 에서 key etype 가 빈 문자열**: `Get-AllowedKey -idx $i` 가 `$validEt[[Math]::Floor($i/2)]` 인데 idx≥5 에서 out-of-bounds. a6-a9 가 빈 key emit. **이로써 보고된 metric=1.0 은 trivial 환경에서 나온 결과**. Zaichyk 정리 재현으로 볼 수 없음.
+
+**A2 [critical] Replay attack 무방비**: sig = SHA256(agent|etype|color|status|tick) 에 nonce/seq 없음. 동일 proposal 재발송 시 동일 sig. 글로벌 invariant 통과.
+
+**A3 [critical] 32-bit sig 의 birthday collision**: sig 는 SHA-256 의 32-bit prefix. 실증: 100K proposals 중 62,761번째에서 collision. production 누적 logs 에선 확정적 깨짐.
+
+**A4 [critical] HMAC 부재 / sig 위조 가능**: raw SHA-256 + secret key 없음. 누구나 sig 계산 = 누구나 변조 가능.
+
+**A5 [medium] 외부에서 failure mode on/off 불가**: `$isFailure = ($run % 2 -eq 1)` 하드코딩.
+
+**A6 [medium] Monotonicity check 부재**: tick-by-tick intermediate state 미검사.
+
+**A7 [medium] Liveness 0 검증**: §5.6 convergence guarantee 미측정.
+
+**A8 [medium] HML formula 정식 witness 미구현**: boolean placeholder. distance-based witness 도 미구현.
+
+**A9 [medium] status 가 key 가 아니라 sig 안에만**: status-only collision 시 false negative.
+
+**A10 [medium] eval-subject contract 가 코드 코멘트**: machine-readable schema 없음.
+
+**A11 [medium] Cross-platform 미검증**: PowerShell 5.1 (Windows) 만. Linux / macOS 미검증.
+
+**A12 [low] status=alert 한 번도 생성 안 됨**: coverage 부족.
+
+**A13 [low] RNG 가 모든 run 에 공유 state**: `$rand` 한 번 seed. run 별 독립 seed 불가.
+
+**A14 [low] failure_run_total=0 일 때 metric 의미 미명시**.
+
+### 9.3 결론 — v0.1 은 제안적 초안
+
+**A1 때문에 v0.1 의 검정은 Zaichyk 정리의 실제 재현이 아니라 simulator 의 trivial disjointness 보존을 측정한 것에 불과하다.** v0.2 (planned) 에서는 A1-A11 을 모두 해결한 뒤의 재현이 필요하며, 그 전에는 본 표준 초안의 검정 결과 (4/4 ACCEPT) 를 empirical evidence 로 간주해서는 안 된다.
 
 ## 10. 후속 작업 (Future Work)
 
