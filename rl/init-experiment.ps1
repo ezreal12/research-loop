@@ -14,9 +14,11 @@ New-Item -ItemType Directory -Force -Path $Root,"$Root/eval","$Root/subject" | O
 Put "$Root/program.md"    "program.md"     @{}
 Put "$Root/hypotheses.md" "hypotheses.md"  @{ "SUBJECT_PLACEHOLDER" = $Subject }
 Put "$Root/eval/run.ps1"  "run.ps1.tpl"    @{}
+Put "$Root/autopilot.md"  "autopilot.md"   @{}
 if (-not (Test-Path "$Root/sources.md"))  { [IO.File]::WriteAllText("$Root/sources.md","# Sources`n",$U) }
 if (-not (Test-Path "$Root/results.tsv")) { [IO.File]::WriteAllText("$Root/results.tsv","hyp_id`tcommit`tmetric`tstatus`tnote`n",$U) }
 if (-not (Test-Path "$Root/log.jsonl"))   { New-Item -ItemType File -Path "$Root/log.jsonl" | Out-Null }
+if (-not (Test-Path "$Root/.autopilot.log")) { New-Item -ItemType File -Path "$Root/.autopilot.log" | Out-Null }
 if (-not (Test-Path "$Root/subject/target.txt")) { [IO.File]::WriteAllText("$Root/subject/target.txt","aaaaaaaaaa`n",$U) }
 & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $here "guard.ps1") -Root $Root -Seal
 Write-Output "INIT-OK $Root"

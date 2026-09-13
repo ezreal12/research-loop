@@ -7,9 +7,17 @@
     "program.md 의 목표와 지표가 비어 있다",
     "question 도구로 사용자에게 물어라: (1) 무엇을 개선/검증하려는가 (2) 성공을 무엇으로 측정하는가 (3) 숫자가 높을수록 좋은가 낮을수록 좋은가. 답을 받아 program.md 를 채운 뒤 다시 이 스크립트를 호출하라."
   ],
+  "ASK_GOAL_AUTOPILOT": [
+    "program.md 의 목표와 지표가 비어 있다 (autopilot 모드)",
+    "루프 시작 전에 사용자에게 한 번만 물어야 한다. question 도구로 (1) 무엇을 개선/검증하려는가 (2) 성공을 무엇으로 측정하는가 (3) 숫자가 높을수록 좋은가 낮을수록 좋은가를 묻고, 답을 받아 program.md 에 적은 뒤 autopilot.md 의 '기본값' 섹션도 채워라. 그 후 다시 이 스크립트를 호출하라."
+  ],
   "DRAFT_EVAL": [
     "eval/run.ps1 이 데모 템플릿 그대로다",
     "program.md 의 지표를 측정하는 eval/run.ps1 초안을 작성하라. 마지막 줄에 'metric=<숫자>' 를 출력해야 한다. 작성 후 question 도구로 사용자 승인을 받고, 승인되면 'powershell -File rl/guard.ps1 -Root {EXP} -Seal' 로 봉인하라."
+  ],
+  "DRAFT_EVAL_AUTOPILOT": [
+    "eval/run.ps1 이 데모 템플릿 그대로다 (autopilot 모드)",
+    "eval/run.ps1 초안을 작성하라 (마지막 줄 'metric=<숫자>'). autopilot.md 의 기본값에 따라 자동 승인한다. 작성 후 .autopilot.log 에 [NOTIFY] 태그로 eval 초안 작성 알림을 남기고 'powershell -File rl/guard.ps1 -Root {EXP} -Seal' 로 봉인하라. 사람에게는 알림만, 대기는 없다."
   ],
   "RESEAL": [
     "보호 파일이 봉인과 다르다: {DETAIL}",
@@ -23,9 +31,17 @@
     "rl-scout 이 {N} 회 연속 빈손이다. 외부 웹 자료가 이 주제에서 바닥났을 가능성이 높다",
     "question 도구로 사용자에게 물어라: (a) rl-scout 을 한 번 더 시도 (b) D- (내부 사본) / E- (이전 실험 결과) / A- (명시적 가정) 형식으로 sources.md 에 사람이 직접 항목을 추가하고 HYPOTHESIZE_INTERNAL 로 진행 (c) 이 실험을 중단. (b) 를 선택받으면 sources.md 끝에 사용자가 라벨링한 D-/E-/A- 항목을 추가하고 '{ROOT}\\.scout-limit-opened' 파일을 만든 뒤 다시 이 스크립트를 호출하라."
   ],
+  "SCOUT_LIMIT_AUTOPILOT": [
+    "rl-scout 이 {N} 회 연속 빈손이다 (autopilot: 자동 결정)",
+    "autopilot.md 의 기본값이 'internal' (b번) 이면 자동으로 다음을 수행하라: 1) sources.md 끝에 사람이 라벨링한 D-/E-/A- 항목 형식의 자리만 확보 (실제 내용은 다음 단계), 2) '{ROOT}\\.scout-limit-opened' 파일을 만들어 게이트를 열고 HYPOTHESIZE_INTERNAL 로 진행, 3) .autopilot.log 에 [DECISION] 태그로 결정 기록. 사람이 다른 선택을 원하면 .autopilot 파일을 지워 autopilot 를 끌 수 있다."
+  ],
   "SCOUT_LIMIT_INTERNAL": [
     "sources.md 에 외부 S- 항목이 없고 D-/E-/A- 내부 항목만 있다. SCOUT_LIMIT 게이트가 아직 열리지 않았다",
     "question 도구로 사용자에게 물어라: (a) 외부 S- 항목을 더 보강 (b) D-/E-/A- 항목이 충분하다고 판단되면 '{ROOT}\\.scout-limit-opened' 파일을 만들어 게이트를 열고 HYPOTHESIZE_INTERNAL 로 진행 (c) 이 실험을 중단. (b) 를 선택받으면 '{ROOT}\\.scout-limit-opened' 파일을 만든 뒤 다시 이 스크립트를 호출하라."
+  ],
+  "SCOUT_LIMIT_INTERNAL_AUTOPILOT": [
+    "sources.md 에 외부 S- 가 없고 내부 D-/E-/A- 만 있다. 게이트가 아직 안 열렸다 (autopilot: 자동 결정)",
+    "autopilot.md 의 기본값이 'internal' 이면 '{ROOT}\\.scout-limit-opened' 파일을 만들어 게이트를 열고 HYPOTHESIZE_INTERNAL 로 진행하라. .autopilot.log 에 [DECISION] 태그로 결정 기록."
   ],
   "HYPOTHESIZE": [
     "실행 대기 중인 가설이 없다",
@@ -39,13 +55,29 @@
     "{N} 바퀴 완료 (마지막 보고 {LAST})",
     "results.tsv 의 추이를 3줄 이내로 요약하고, question 도구로 사용자에게 계속 진행할지 물어라."
   ],
+  "REPORT_AUTOPILOT": [
+    "{N} 바퀴 완료 (autopilot: 자동 계속)",
+    ".autopilot.log 에 추이를 3줄 이내로 적고 [NOTIFY] 태그로 기록하라. autopilot.md 의 기본값이 'continue' 이면 자동으로 다음 가설을 실행한다."
+  ],
   "ASK_DIRECTION": [
     "최근 4바퀴가 모두 폐기됐다. 가설 방향이 소진됐을 수 있다",
     "results.tsv 에서 무엇이 실패했는지 2~3줄로 정리하고, question 으로 사용자에게 물어라: (1) 다른 각도로 웹 조사를 다시 할까 (2) 지표나 목표를 바꿀까 (3) 여기서 멈출까."
   ],
+  "ASK_DIRECTION_AUTOPILOT": [
+    "최근 4바퀴가 모두 폐기됐다 (autopilot: 자동 결정)",
+    "autopilot.md 의 기본값이 'internal' 이면 자동으로 (1) 다른 가설 방향으로 새 가설을 만들거나, (2) 가설이 더 이상 안 나오면 실험 종료. .autopilot.log 에 [DECISION] 태그로 결정 기록. 사람에게는 알림만, 대기는 없다."
+  ],
   "RUN": [
     "queued 가설 {N} 개, 다음은 {HYP}",
     "가설 {HYP} 의 '수정 대상' 파일만 고친 뒤 'powershell -File rl/round.ps1 -Exp {EXP} -HypId {HYP}' 를 실행하라. 실행 후 hypotheses.md 의 해당 항목 상태를 done 으로 바꾸고 다시 이 스크립트를 호출하라."
+  ],
+  "STOP_TIME_CAP": [
+    "시간 한도 도달 (autopilot 자동 종료)",
+    "실험이 시간 한도에 도달해 종료된다. .autopilot.log 에 [STOP] 태그로 기록. results.tsv 의 마지막 상태를 사람에게 알리고 종료."
+  ],
+  "STOP_CONVERGED": [
+    "metric 수렴 (autopilot 자동 종료)",
+    "최근 N 바퀴 동안 best metric 이 갱신되지 않아 수렴했다고 판단. .autopilot.log 에 [STOP] 태그로 기록. results.tsv 의 마지막 상태를 사람에게 알리고 종료."
   ],
   "NO_METRIC": [
     "eval/run.ps1 이 'metric=<숫자>' 를 출력하지 않았다",

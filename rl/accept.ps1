@@ -9,9 +9,23 @@ $ErrorActionPreference = "Stop"
 try { [Console]::OutputEncoding = [Text.Encoding]::UTF8 } catch {}
 $here = Split-Path -Parent $PSCommandPath
 
+# Helper: append a line to .autopilot.log if it exists (real-time record for humans).
+function LogA($tag, $msg) {
+  $logPath = Join-Path $Root ".autopilot.log"
+  if (Test-Path $logPath) {
+    $stamp = (Get-Date).ToString("o")
+    $safe = ($msg -replace "[`r`n]+", " ").Trim()
+    [IO.File]::AppendAllText($logPath, "[$stamp] [$tag] $safe`n", (New-Object Text.UTF8Encoding($false)))
+  }
+}
+
 # 1) Integrity first. A tampered scorer voids the round.
 $g = & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $here "guard.ps1") -Root $Root
-if ($LASTEXITCODE -ne 0) { $g | ForEach-Object { Write-Output $_ }; Write-Output "VERDICT=TAMPERED"; exit 2 }
+if ($LASTEXITCODE -ne 0) {
+  $g | ForEach-Object { Write-Output $_ }
+  LogA "TAMPERED" "guard failed for $HypId"
+  Write-Output "VERDICT=TAMPERED"; exit 2
+}
 
 # 1.5) One round per hypothesis; reject duplicates.
 $tsvPath = Join-Path $Root "results.tsv"
@@ -19,6 +33,7 @@ if (Test-Path $tsvPath) {
   foreach ($r in (Get-Content $tsvPath | Select-Object -Skip 1)) {
     $c = $r -split "`t"
     if ($c.Count -ge 4 -and $c[0] -eq $HypId) {
+      LogA "DUPLICATE" "$HypId already recorded as $($c[3])"
       Write-Output "VERDICT=DUPLICATE hyp=$HypId already recorded as $($c[3])"; exit 3
     }
   }
@@ -41,7 +56,6 @@ $improved = if ($null -eq $best) { $true }
             elseif ($Direction -eq "lower") { $Metric -lt $best } else { $Metric -gt $best }
 
 # 3) Reset first (order matters), then write the ledger, then commit.
-#    Writing the ledger after reset is what keeps it alive.
 Push-Location $Root
 $prevEAP = $ErrorActionPreference; $ErrorActionPreference = "Continue"
 try {
@@ -66,5 +80,6 @@ $all = @(Get-Content $tsv)
 $all[$all.Count-1] = $all[$all.Count-1] -replace '\(pending\)', $commit
 [IO.File]::WriteAllText($tsv, (($all -join "`n") + "`n"), (New-Object Text.UTF8Encoding($false)))
 
+LogA "VERDICT" "$status $HypId metric=$Metric best=$best commit=$commit"
 Write-Output "VERDICT=$($status.ToUpper()) metric=$Metric best=$best commit=$commit"
 if ($status -eq "accepted") { exit 0 } else { exit 1 }
