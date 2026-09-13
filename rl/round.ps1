@@ -3,7 +3,8 @@
 param(
   [Parameter(Mandatory)][string]$Exp,       # experiments/<name>
   [Parameter(Mandatory)][string]$HypId,
-  [string]$Direction = ""                    # auto-detected from program.md if empty
+  [string]$Direction = "",                  # auto-detected from program.md if empty
+  [double]$Tolerance = 0.0                  # pass-through to accept.ps1; metric within ±Tolerance of best still counts as improved
 )
 $ErrorActionPreference = "Stop"
 try { [Console]::OutputEncoding = [Text.Encoding]::UTF8 } catch {}
@@ -32,5 +33,5 @@ Write-Output "  [metric] $metric"
 
 # 2) Delegate the verdict to accept.ps1
 & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $here "accept.ps1") `
-    -Root $root -Metric $metric -HypId $HypId -Direction $Direction
+    -Root $root -Metric $metric -HypId $HypId -Direction $Direction -Tolerance $Tolerance
 exit $LASTEXITCODE
