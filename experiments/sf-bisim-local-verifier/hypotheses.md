@@ -132,3 +132,17 @@ ip — 운영자가 "당장 멈춰라" 를 명시적으로 요청할 수 없음.
   2. -FailClosed 없이 failure mode 가 exit 0 이 아니거나 output 누락 ⇒ 회귀.
 - 수정 대상: subject/run.ps1 ([bool]→[switch] $FailClosed, L208-211 exit 5 분기)
 - 상태: queued
+
+
+## H-012
+- 근거: INTERNAL_BACKLOG.md P1-4.6 + P1-4.7 (tamper-evident log + append-only chain). [배경: output.txt 가 매 round 마다 overwrite, HMAC 도 raw SHA-256 — 위조 가능, 변조 탐지 불가.]
+- 주장: per-run JSON entry를 subject/log/ 아래에 append-only 로 쓰고, 각 entry 의 sig=HMAC(prev_hash || ts || canonical_json) 로 체인. chain-head 는 마지막 entry 의 sig. tampered entry 는 recompute HMAC 와 stored sig mismatch 로 탐지.
+- 예측: (a) subject/log/run-0000.json ... run-NNNN.json 작성, chain-head 작성. (b) output.txt 에 chain_head= 키 추가 (backward-compat). (c) 한 entry 변조 시 recomputed sig ≠ stored sig ⇒ TAMPER DETECTED.
+- 측정: chain integrity verification (verify_h012_chain.ps1).
+- 반증 조건:
+  1. chain 디렉토리 비어있거나 chain-head 미생성 ⇒ 작성 로직 미작동.
+  2. output.txt 가 기존 eval 과 호환 안 됨 (key=value 누락) ⇒ 회귀.
+  3. tampered entry 도 recomputed 와 stored 가 일치 ⇒ HMAC 체인 broken.
+- 수정 대상: subject/run.ps1 (New-ChainEntry + per-run entry write + chain-head write)
+- 상태: queued
+

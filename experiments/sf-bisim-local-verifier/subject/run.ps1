@@ -1,4 +1,4 @@
-# subject/run.ps1 — Semantic Fusion Bisimulation Local Verifier (deterministic demo)
+﻿# subject/run.ps1 — Semantic Fusion Bisimulation Local Verifier (deterministic demo)
 #
 # Implements manifest_template:
 #   inputs  : [scoped_event, local_rule, signature]
@@ -13,38 +13,30 @@
 # Clean mode: agents back off when their key is already taken by another agent.
 #
 # Output: subject/output.txt with key=value integer lines that eval/run.ps1 parses.
-
+#         Per-run chained log under subject/log/run-<n>.json (append-only, HMAC-linked).
 param(
-[string]$Root = ".",
-[int]$N = 10,                  # number of agents
-[int]$Runs = 10,                # independent runs
-[int]$Ticks = 30,               # ticks per run
-[double]$CommProb = 1.0,        # probabilistic mode: prob that proposal is delivered to global memory (default 1.0 = deterministic)
-[double]$ClockDrift = 0.0,
+    [string]$Root = ".",
+    [int]$N = 10,
+    [int]$Runs = 10,
+    [int]$Ticks = 30,
+    [double]$CommProb = 1.0,
+    [double]$ClockDrift = 0.0,
     [double]$OntoMismatch = 0.0,
     [int]$Seed = 42,
-    # A5 external failure mode control (clean / failure / alternating / all-failure).
     [ValidateSet('clean','failure','alternating','all-failure')]
     [string]$FailureMode = 'alternating',
-    # A4 (INTERNAL_BACKLOG.md P1-A4): HMAC secret. Defaults to env var SF_BISIM_SECRET.
-
-    # If neither is set, falls back to a deterministic 32-byte default (dev-only; emits warning).
+    # A4 HMAC secret
     [string]$Secret = '',
-    # 4.11 (INTERNAL_BACKLOG.md P1-4.11): fail-closed mode. Switches the policy on
-
-    # how the simulator reacts to a global-invariant violation detected at the end
-    # of a run. -FailClosed=$true aborts immediately with exit 5; default (= open)
-    # records the violation but keeps running subsequent runs.
-    [switch]$FailClosed = $false
+    # 4.11 fail-closed mode
+    [switch]$FailClosed = $false,
+    # 4.6 + 4.7 chained per-run log dir
+    [string]$LogDir = 'subject\log'
 )
 
 $ErrorActionPreference = "Stop"
 $rand = New-Object System.Random($Seed)
 
-# A4 (INTERNAL_BACKLOG.md P1-A4): HMAC secret resolution.
-# precedence: -Secret arg > $env:SF_BISIM_SECRET > deterministic default (dev-only).
-# The deterministic default keeps existing seed=42 reproducibility intact while a
-# single-shot warning reminds the operator to override before any real deployment.
+# A4 HMAC secret resolution.
 if ($Secret -ne '') {
     $hmacKeyBytes = [Text.Encoding]::UTF8.GetBytes($Secret)
     $hmacSource   = '-Secret'
@@ -56,18 +48,15 @@ if ($Secret -ne '') {
     $hmacSource   = 'default-dev-secret'
     Write-Warning "[A4] HMAC secret not provided; using dev-only fallback. Set -Secret or `$env:SF_BISIM_SECRET for production."
 }
-# --- Ontology -----------------------------------------------------------------
+
+# --- Ontology ---
 $validEt    = @('marker','relay','base')
 $validColor = @('red','blue')
 $validStat  = @('ok','alert')
 
-# --- Helpers ------------------------------------------------------------------
+# --- Helpers ---
 function Get-AllowedKey {
-    # Deterministic per-agent key (one entry from the 2x3 ontology lattice).
     param($idx)
-    # Wrap-around mod ensures: for any N, every agent gets a real (etype, color, status)
-    # from the 3x2x2 = 12-cell lattice. Previously used Floor($idx/2) which silently
-    # returned $null for idx >= 6, producing empty-string keys (cf. probe-3-scale).
     $etype  = $validEt[[Math]::Floor($idx / 2) % $validEt.Count]
     $color  = $validColor[$idx % $validColor.Count]
     $status = $validStat[$idx % $validStat.Count]
@@ -81,14 +70,6 @@ function Is-Conformant {
 
 function Get-Signature {
     param($agentId, $e, $tick, [int]$Seq)
-    # A2 (INTERNAL_BACKLOG.md P0-A2): include a per-call monotonically increasing
-    # sequence number so that identical input tuples produce distinct signatures.
-    # Without this, an attacker can replay the same proposal and the verifier treats
-    # it as a fresh commit (cf. probe-multi-prop).
-    # A3 (INTERNAL_BACKLOG.md P0-A3): emit 8 bytes (64-bit) of the hash so
-    # that birthday-bound pushes from ~65K (32-bit) to ~4G (64-bit).
-    # A4 (INTERNAL_BACKLOG.md P1-A4): use HMAC-SHA-256 keyed by $hmacKeyBytes so
-    # that an attacker without the secret cannot compute valid signatures.
     $s = "$agentId|$($e.etype)|$($e.color)|$($e.status)|$tick|$Seq"
     $bytes = [Text.Encoding]::UTF8.GetBytes($s)
     $hmac  = New-Object System.Security.Cryptography.HMACSHA256
@@ -97,7 +78,24 @@ function Get-Signature {
     return [BitConverter]::ToString($hash[0..7]).Replace('-','').ToLower()
 }
 
-# --- Run ----------------------------------------------------------------------
+# 4.6 + 4.7 chain helper — produces a fresh chain entry for the given content.
+# content: a hashtable of key/value pairs (will be JSON-serialized in canonical order).
+# Returns: a hashtable with {prev_hash, content (canonical JSON), sig, ts}.
+function New-ChainEntry {
+    param($prevHash, $content)
+    $ts = [DateTime]::UtcNow.ToString('o')
+    # canonical: emit key=value lines sorted by key (stable across runs/sessions).
+    $contentSorted = ($content.Keys | Sort-Object) | ForEach-Object { "$_=$($content[$_])" }
+    $contentJson = '{' + (($contentSorted) -join ',') + '}'
+    $payload = "$prevHash|$ts|$contentJson"
+    $h = New-Object System.Security.Cryptography.HMACSHA256
+    $h.Key = $hmacKeyBytes
+    $bytes = [Text.Encoding]::UTF8.GetBytes($payload)
+    $sig = [BitConverter]::ToString($h.ComputeHash($bytes)).Replace('-','').ToLower()
+    return @{ prev_hash = $prevHash; ts = $ts; content = $contentJson; sig = $sig }
+}
+
+# --- Run ---
 $totalRuns         = $Runs
 $nAgents           = $N
 $localPassTotal    = 0
@@ -105,14 +103,18 @@ $globalHoldTotal   = 0
 $failureRunTotal   = 0
 $failureLocalPass  = 0
 $failureGlobalHld  = 0
-# A7 (INTERNAL_BACKLOG.md P0-A7): aggregate convergence data across all runs.
-# convergence_tick = last tick at which global memory was updated.
-# -1 = no updates ever (silent zero-state); >=0 = convergence happened.
 $convergenceTickSum = 0
-$convergenceTickCount = 0  # number of runs that saw at least one update
+$convergenceTickCount = 0
+
+# chain head — initially "GENESIS" placeholder.
+$chainHead = '0000000000000000000000000000000000000000000000000000000000000000'
+# Ensure log directory exists once up front (so per-run writes are atomic).
+$absLogDir = Join-Path $Root $LogDir
+if (-not (Test-Path $absLogDir)) {
+    New-Item -ItemType Directory -Path $absLogDir -Force | Out-Null
+}
+
 for ($run = 0; $run -lt $Runs; $run++) {
-    # A5: Failure mode is now controlled externally (was hardcoded 'alternating').
-    # A2: Reset per-run proposal sequence so signatures are unique per run.
     $proposalSeq = 0
     $isFailure = switch ($FailureMode) {
         'clean'        { $false }
@@ -123,15 +125,10 @@ for ($run = 0; $run -lt $Runs; $run++) {
     $cd = if ($isFailure) { [Math]::Max($ClockDrift, 0.3) } else { 0.0 }
     $om = if ($isFailure) { [Math]::Max($OntoMismatch, 0.25) } else { 0.0 }
 
-    # Per-agent state
     $globalMem = @()
-    $globalKeys = @{}        # "etype|color" -> sig of owner
-
-# Per-run counters
-$localPassThisRun = 0
+    $globalKeys = @{}
+    $localPassThisRun = 0
     $runInvariantsHeld = $true
-    # A7 (INTERNAL_BACKLOG.md P0-A7): last tick at which the global memory was
-    # modified. Used to measure §5.6 liveness (slice convergence).
     $lastUpdateTick = -1
 
     for ($tick = 0; $tick -lt $Ticks; $tick++) {
@@ -139,14 +136,10 @@ $localPassThisRun = 0
             $agId = "a$ai"
             $allowedKey = Get-AllowedKey -idx $ai
 
-            # Clock drift: skip proposal
             if ($rand.NextDouble() -lt $cd) { continue }
 
-            # Build proposal: in clean mode, agent always uses its allowed key.
-            # In failure mode, with prob om, agent uses a FOREIGN key (ontology mismatch).
             $prop = $allowedKey
             if ($isFailure -and ($rand.NextDouble() -lt $om)) {
-                # Pick a random different key
                 $fi = [int]($rand.Next(0, 6))
                 $foreign = Get-AllowedKey -idx $fi
                 if (($foreign.etype -ne $allowedKey.etype) -or ($foreign.color -ne $allowedKey.color)) {
@@ -154,41 +147,31 @@ $localPassThisRun = 0
                 }
             }
 
-            # local_rule: this is the agent's slice (the allowed key). Proposal is in slice.
-            # local_rule passes — increment local_pass.
             $localPassThisRun++
 
-            # ontology-conformance (Thm 5.2)
             if (-not (Is-Conformant $prop)) { $runInvariantsHeld = $false; continue }
 
-            # global key-disjointness gate
-            $proposalSeq++   # A2: monotonic per-run counter
+            $proposalSeq++
             $key = $prop.etype + '|' + $prop.color
             $existingSig = $globalKeys[$key]
             $sig = Get-Signature -agentId $agId -e $prop -tick $tick -Seq $proposalSeq
 
-            # CommProb gate (probabilistic mode: message drop with prob 1-CommProb)
             if ($rand.NextDouble() -gt $CommProb) { continue }
             if ($existingSig -and $existingSig -ne $sig) {
-                # Conflict on this key
                 if ($isFailure) {
-                    # Failure mode: OVERRIDE (cause global invariant to break)
                     $globalKeys[$key] = $sig
                     $globalMem += [pscustomobject]@{ sig=$sig; etype=$prop.etype; color=$prop.color; status=$prop.status; tick=$tick }
-                    $lastUpdateTick = $tick   # A7: record convergence tick
+                    $lastUpdateTick = $tick
                 }
-                # Clean mode: back off (skip; local_pass still counts but no global commit)
             } else {
                 $globalKeys[$key] = $sig
                 $globalMem += [pscustomobject]@{ sig=$sig; etype=$prop.etype; color=$prop.color; status=$prop.status; tick=$tick }
-                $lastUpdateTick = $tick       # A7: record convergence tick
+                $lastUpdateTick = $tick
             }
         }
     }
 
     # Final global invariant check
-    # 4.11 (INTERNAL_BACKLOG.md P1-4.11): if FailClosed is set and the invariant
-    # is violated on this run, abort immediately with exit 5 instead of continuing.
     $globalHeld = $true
     $violationReason = $null
     $keyOwner = @{}
@@ -217,30 +200,49 @@ $localPassThisRun = 0
         $failureLocalPass += $localPassThisRun
         if ($globalHeld) { $failureGlobalHld++ }
     }
-    # A7 (INTERNAL_BACKLOG.md P0-A7): aggregate convergence_tick across runs.
-    # lastUpdateTick == -1 means "no updates" — we still count it as "converged"
-    # at tick 0 (worst-case immediate convergence) to keep the average meaningful.
     if ($lastUpdateTick -ge 0) {
         $convergenceTickSum += $lastUpdateTick
         $convergenceTickCount++
     }
+
+    # 4.6 + 4.7 chained log entry — append-only per-run JSON.
+    $content = @{
+        run           = $run
+        isFailure     = $isFailure
+        globalHeld    = $globalHeld
+        localPassThis = $localPassThisRun
+        lastUpdateTick= $lastUpdateTick
+    }
+    $entry = New-ChainEntry -prevHash $chainHead -content $content
+    $chainHead = $entry.sig
+    $entryPath = Join-Path $absLogDir ("run-{0:D4}.json" -f $run)
+    # Write as single-line JSON — no pretty printer required for chain verification.
+    $entryLine = '{"prev_hash":"' + $entry.prev_hash + '","ts":"' + $entry.ts + '","content":' + $entry.content + ',"sig":"' + $entry.sig + '"}'
+    [IO.File]::WriteAllText($entryPath, $entryLine, (New-Object Text.UTF8Encoding($false)))
 }
 
-# --- Write output -------------------------------------------------------------
+# Final chain head — written once, after all runs. Verifiers can read this to detect tampering.
+$headPath = Join-Path $absLogDir 'chain-head'
+[IO.File]::WriteAllText($headPath, $chainHead, (New-Object Text.UTF8Encoding($false)))
+Write-Output ("chain head: " + $chainHead + " (wrote " + $headPath + ")")
+
+# --- Write summary output (back-compat with eval/run.ps1) ---
 $path = Join-Path $Root "subject/output.txt"
 $lines = @(
-"total_runs=$totalRuns",
-"n_agents=$nAgents",
-"local_pass_total=$localPassTotal",
-"global_hold_total=$globalHoldTotal",
-"failure_run_total=$failureRunTotal",
-"failure_local_pass_total=$failureLocalPass",
+    "total_runs=$totalRuns",
+    "n_agents=$nAgents",
+    "local_pass_total=$localPassTotal",
+    "global_hold_total=$globalHoldTotal",
+    "failure_run_total=$failureRunTotal",
+    "failure_local_pass_total=$failureLocalPass",
     "failure_global_hold_total=$failureGlobalHld",
     "convergence_tick_sum=$convergenceTickSum",
-    "convergence_tick_count=$convergenceTickCount"
+    "convergence_tick_count=$convergenceTickCount",
+    "chain_head=$chainHead"
 )
 [IO.File]::WriteAllText($path, ($lines -join "`n"), (New-Object Text.UTF8Encoding($false)))
 Write-Output ("wrote " + $path)
 Write-Output ("  total_runs=$totalRuns n_agents=$nAgents local_pass_total=$localPassTotal global_hold_total=$globalHoldTotal")
 Write-Output ("  failure_run_total=$failureRunTotal failure_local_pass_total=$failureLocalPass failure_global_hold_total=$failureGlobalHld")
 Write-Output ("  convergence_tick_sum=$convergenceTickSum convergence_tick_count=$convergenceTickCount")
+Write-Output ("  chain_head=$chainHead")
