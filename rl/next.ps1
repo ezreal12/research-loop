@@ -16,7 +16,7 @@ function Say($key, $vars) {
   foreach ($k in $vars.Keys) { $why = $why.Replace("{$k}", $vars[$k]); $how = $how.Replace("{$k}", $vars[$k]) }
   Write-Output "ACTION=$key"; Write-Output "WHY=$why"; Write-Output "HOW=$how"
 }
-$V = @{ EXP = $Exp }
+$V = @{ EXP = $Exp; ROOT = $root }
 
 if (-not (Test-Path $root)) { Say "INIT" $V; exit 0 }
 
@@ -31,7 +31,48 @@ if ((Get-Content $evalp -Raw) -match '#\s*TEMPLATE')  { Say "DRAFT_EVAL" $V; exi
 $g = & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $here "guard.ps1") -Root $root
 if ($LASTEXITCODE -ne 0) { $V.DETAIL = ($g -join '; '); Say "RESEAL" $V; exit 0 }
 
-if (-not $src -or ($src -notmatch '(?m)^##\s*S-')) { Say "SCOUT" $V; exit 0 }
+# 5) Classify sources.md by header family.
+#    S-  = external web evidence (rl-scout only)
+#    D-/E-/A- = internal evidence (D: document copy, E: prior experiment, A: explicit assumption)
+#    Empty   = no evidence at all
+$hasS        = $false
+$hasInternal = $false
+if ($src) {
+  if ($src -match '(?m)^##\s*S-')       { $hasS        = $true }
+  if ($src -match '(?m)^##\s*([DEA])-') { $hasInternal = $true }
+}
+
+if (-not $hasS -and -not $hasInternal) {
+  # Nothing at all -> SCOUT. After 3 consecutive misses, escalate to SCOUT_LIMIT.
+  $streakPath = Join-Path $root ".scout-streak"
+  $streak = if (Test-Path $streakPath) { [int](Get-Content $streakPath -Raw -EA SilentlyContinue) } else { 0 }
+  $streak = $streak + 1
+  [IO.File]::WriteAllText($streakPath, "$streak", (New-Object Text.UTF8Encoding($false)))
+  if ($streak -ge 3) {
+    Remove-Item -LiteralPath $streakPath -Force -EA SilentlyContinue
+    $V.N = "$streak"; Say "SCOUT_LIMIT" $V; exit 0
+  }
+  Say "SCOUT" $V; exit 0
+}
+
+# Any S- present resets the empty-hand streak counter (success on scout side).
+if ($hasS) {
+  $streakPath = Join-Path $root ".scout-streak"
+  if (Test-Path $streakPath) { Remove-Item -LiteralPath $streakPath -Force -EA SilentlyContinue }
+}
+
+# 5.5) Internal-evidence gate: if sources.md has D-/E-/A- headers (internal evidence)
+#      AND the SCOUT_LIMIT gate has been opened (`.scout-limit-opened` flag exists),
+#      allow hypothesis creation from internal evidence alone (HYPOTHESIZE_INTERNAL).
+#      If internal evidence exists but the gate has NOT been opened, remind the user
+#      to set the gate (SCOUT_LIMIT_INTERNAL).
+$limitOpened = Test-Path (Join-Path $root ".scout-limit-opened")
+if ($hasInternal -and -not $limitOpened) {
+  Say "SCOUT_LIMIT_INTERNAL" $V; exit 0
+}
+if ($hasInternal -and $limitOpened) {
+  Say "HYPOTHESIZE_INTERNAL" $V; exit 0
+}
 
 $queued = @()
 if ($hyp) {

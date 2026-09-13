@@ -46,7 +46,10 @@ powershell -NoProfile -ExecutionPolicy Bypass -File rl/next.ps1 -Exp experiments
 | `DRAFT_EVAL` | `eval/run.ps1` 초안 작성 → `question` 으로 승인 → 승인되면 `guard.ps1 -Seal` |
 | `RESEAL` | 의도된 변경인지 `question` 으로 확인 후 재봉인하거나 되돌린다 |
 | `SCOUT` | `opencode run --agent rl-scout "<영어 질의>"` 실행, 결과를 **요약하지 말고** `sources.md` 에 덧붙인다 |
-| `HYPOTHESIZE` | `sources.md` 만 근거로 가설을 쓴다. **반증 조건 없는 항목은 만들지 않는다** |
+| `SCOUT_LIMIT` | rl-scout 이 연속으로 빈손인 상태. `question` 으로 사용자에게 (a) 재시도 / (b) 내부 자료 (D-/E-/A-) 로 전환 / (c) 실험 중단 선택지를 묻는다. **(b)** 선택 시 sources.md 끝에 사람이 라벨링한 D-/E-/A- 항목을 추가하고, `experiments/<이름>/.scout-limit-opened` 파일을 만든 뒤 `next.ps1` 재호출. |
+| `SCOUT_LIMIT_INTERNAL` | sources.md 에 외부 S- 가 없고 내부 D-/E-/A- 만 있는 상태인데 게이트가 아직 안 열린 경우. `question` 으로 사용자에게 (a) 외부 S- 보강 / (b) 내부 자료로 진행 (게이트 열기) / (c) 실험 중단 선택지를 묻는다. **(b)** 선택 시 `experiments/<이름>/.scout-limit-opened` 파일을 만든 뒤 `next.ps1` 재호출. |
+| `HYPOTHESIZE` | `sources.md` 의 S- 헤더만 근거로 가설을 쓴다. **반증 조건 없는 항목은 만들지 않는다** |
+| `HYPOTHESIZE_INTERNAL` | SCOUT_LIMIT 또는 SCOUT_LIMIT_INTERNAL 에서 (b)가 선택된 상태. sources.md 의 D-/E-/A- 헤더만 근거로 가설을 쓴다. **A- 항목에 의존하는 가설은 반증 조건을 엄격하게** 적어야 한다 (출처 강도가 약하기 때문). |
 | `RUN` | 지정된 가설의 '수정 대상' 파일만 고치고 `round.ps1` 실행 → 상태를 done 으로 |
 | `REPORT` | 추이를 3줄로 요약하고 `question` 으로 계속할지 묻는다 |
 | `ASK_DIRECTION` | 실패 원인을 정리하고 `question` 으로 방향 전환 여부를 묻는다 |

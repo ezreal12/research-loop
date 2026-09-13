@@ -13,15 +13,27 @@
   ],
   "RESEAL": [
     "보호 파일이 봉인과 다르다: {DETAIL}",
-    "사용자가 의도한 변경인지 question 으로 확인하라. 의도된 것이면 'powershell -File rl/guard.ps1 -Root {EXP} -Seal'. 아니면 git 으로 되돌려라."
+    "사용자가 의도된 변경인지 question 으로 확인하라. 의도된 것이면 'powershell -File rl/guard.ps1 -Root {EXP} -Seal'. 아니면 git 으로 되돌려라."
   ],
   "SCOUT": [
-    "sources.md 에 근거 항목이 없다",
+    "sources.md 에 근거 항목이 없다 (웹 자료 시도 중)",
     "bash 로 실행하라:  opencode run --agent rl-scout \"<program.md 의 목표에서 뽑은 영어 검색 질의>\"  — 반환된 텍스트를 요약하지 말고 sources.md 에 그대로 덧붙여라."
+  ],
+  "SCOUT_LIMIT": [
+    "rl-scout 이 {N} 회 연속 빈손이다. 외부 웹 자료가 이 주제에서 바닥났을 가능성이 높다",
+    "question 도구로 사용자에게 물어라: (a) rl-scout 을 한 번 더 시도 (b) D- (내부 사본) / E- (이전 실험 결과) / A- (명시적 가정) 형식으로 sources.md 에 사람이 직접 항목을 추가하고 HYPOTHESIZE_INTERNAL 로 진행 (c) 이 실험을 중단. (b) 를 선택받으면 sources.md 끝에 사용자가 라벨링한 D-/E-/A- 항목을 추가하고 '{ROOT}\\.scout-limit-opened' 파일을 만든 뒤 다시 이 스크립트를 호출하라."
+  ],
+  "SCOUT_LIMIT_INTERNAL": [
+    "sources.md 에 외부 S- 항목이 없고 D-/E-/A- 내부 항목만 있다. SCOUT_LIMIT 게이트가 아직 열리지 않았다",
+    "question 도구로 사용자에게 물어라: (a) 외부 S- 항목을 더 보강 (b) D-/E-/A- 항목이 충분하다고 판단되면 '{ROOT}\\.scout-limit-opened' 파일을 만들어 게이트를 열고 HYPOTHESIZE_INTERNAL 로 진행 (c) 이 실험을 중단. (b) 를 선택받으면 '{ROOT}\\.scout-limit-opened' 파일을 만든 뒤 다시 이 스크립트를 호출하라."
   ],
   "HYPOTHESIZE": [
     "실행 대기 중인 가설이 없다",
     "sources.md 만 근거로 삼아 hypotheses.md 에 새 가설을 추가하라. 각 항목에 근거(2개 이상)/주장/예측/측정/반증 조건/수정 대상/상태:queued 가 모두 있어야 한다. 반증 조건이 없으면 가설로 치지 않는다. 이미 시도한 가설(results.tsv)은 다시 만들지 마라."
+  ],
+  "HYPOTHESIZE_INTERNAL": [
+    "queued 가설이 0개이고, 외부 자료 한계로 내부 증거(D-/E-/A-)를 허용한 상태다",
+    "sources.md 의 D- (사본 문서) / E- (이전 실험 결과) / A- (명시적 가정) 만 근거로 hypotheses.md 에 새 가설을 추가하라. A- 항목에 의존하는 가설은 반증 조건을 엄격하게 적어야 한다 (출처 강도가 약하기 때문). 각 가설은 근거(2개 이상)/주장/예측/측정/반증 조건/수정 대상/상태:queued 가 모두 있어야 하며, 이미 시도한 가설(results.tsv)은 다시 만들지 마라."
   ],
   "REPORT": [
     "{N} 바퀴 완료 (마지막 보고 {LAST})",

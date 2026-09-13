@@ -2,3 +2,7 @@
 node_modules/
 .omo/
 runs/
+
+# Per-experiment transient state (counter files for SCOUT_LIMIT/HYPOTHESIZE_INTERNAL)
+experiments/**/.scout-streak
+experiments/**/.last-report
