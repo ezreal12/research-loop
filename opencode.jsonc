@@ -3,10 +3,10 @@
   "model": "MiniMax/MiniMax-M3",
   "permission": {
     "bash": {
-      "powershell*rl/round.ps1*": "allow",
-      "powershell*rl/guard.ps1*": "allow",
-      "powershell*rl/init-experiment.ps1*": "allow",
-      "git status*": "allow", "git log*": "allow", "git diff*": "allow",
+      "powershell*rl/*.ps1*": "allow",
+      "opencode run --agent rl-scout*": "allow",
+      "opencode run --agent rl-verifier*": "allow",
+      "git status*": "allow", "git log*": "allow", "git diff*": "allow", "git add*": "allow", "git commit*": "allow",
       "*": "ask"
     }
   }

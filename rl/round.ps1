@@ -1,4 +1,4 @@
-# 한 바퀴 전체를 스크립트가 실행한다.
+﻿# 한 바퀴 전체를 스크립트가 실행한다.
 # 에이전트는 지표를 보고하지 않는다 — 여기서 직접 추출하므로 거짓 보고가 불가능하다.
 param(
   [Parameter(Mandatory)][string]$Exp,       # experiments/<이름>
@@ -6,6 +6,7 @@ param(
   [string]$Direction = "lower"
 )
 $ErrorActionPreference = "Stop"
+try { [Console]::OutputEncoding = [Text.Encoding]::UTF8 } catch {}
 $here = Split-Path -Parent $PSCommandPath
 $root = Resolve-Path (Join-Path (Split-Path -Parent $here) $Exp)
 

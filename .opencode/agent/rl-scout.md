@@ -1,6 +1,6 @@
 ---
 description: 웹에서 근거를 수집해 sources.md 형식으로 반환한다. 파일을 쓰지 않고 텍스트만 반환한다. "조사해줘", "근거 찾아줘" 요청에 사용.
-mode: subagent
+mode: all
 model: MiniMax/MiniMax-M3
 tools:
   "*": false

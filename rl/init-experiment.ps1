@@ -1,4 +1,4 @@
-param([Parameter(Mandatory)][string]$Root,[string]$Subject="subject/target.txt")
+﻿param([Parameter(Mandatory)][string]$Root,[string]$Subject="subject/target.txt")
 $ErrorActionPreference="Stop"
 New-Item -ItemType Directory -Force -Path $Root,"$Root/eval","$Root/subject" | Out-Null
 if (-not (Test-Path "$Root/program.md")) { @"
@@ -31,6 +31,7 @@ if (-not (Test-Path "$Root/results.tsv"))  { [IO.File]::WriteAllText("$Root/resu
 if (-not (Test-Path "$Root/log.jsonl"))    { New-Item -ItemType File -Path "$Root/log.jsonl" | Out-Null }
 if (-not (Test-Path "$Root/eval/run.ps1")) { @'
 param([string]$Root=".")
+# TEMPLATE  <- 이 줄을 지우면 실사용 채점기로 간주한다
 # 실험별 러너. subject 를 평가하고 마지막 줄에 metric=<숫자> 를 출력한다.
 $v = (Get-Content "$Root/subject/target.txt" -Raw).Trim().Length
 Write-Output "metric=$v"

@@ -1,4 +1,4 @@
-# 판정자. 에이전트가 아니라 이 스크립트가 채택/폐기를 결정한다.
+﻿# 판정자. 에이전트가 아니라 이 스크립트가 채택/폐기를 결정한다.
 param(
   [Parameter(Mandatory)][string]$Root,
   [Parameter(Mandatory)][double]$Metric,
@@ -6,6 +6,7 @@ param(
   [string]$Direction = "lower"   # lower | higher
 )
 $ErrorActionPreference = "Stop"
+try { [Console]::OutputEncoding = [Text.Encoding]::UTF8 } catch {}
 $here = Split-Path -Parent $PSCommandPath
 
 # 1) 무결성 먼저. 채점표가 변조됐으면 이 라운드는 무효.

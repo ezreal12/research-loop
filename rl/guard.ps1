@@ -1,6 +1,7 @@
-# 보호 파일 무결성 검사. 탐지 방식 격리의 핵심.
+﻿# 보호 파일 무결성 검사. 탐지 방식 격리의 핵심.
 param([Parameter(Mandatory)][string]$Root, [switch]$Seal)
 $ErrorActionPreference = "Stop"
+try { [Console]::OutputEncoding = [Text.Encoding]::UTF8 } catch {}
 $manifest = Join-Path $Root ".guard.sha256"
 $targets  = @()
 $targets += Join-Path $Root "program.md"

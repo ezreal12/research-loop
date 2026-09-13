@@ -1,6 +1,6 @@
 ---
 description: 원장과 작업 결과를 읽고 규약 위반을 보고한다. 아무것도 수정하지 않는다. "검증해줘", "규약 지켰나" 요청에 사용.
-mode: subagent
+mode: all
 model: MiniMax/MiniMax-M3
 tools:
   "*": false

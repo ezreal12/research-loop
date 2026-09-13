@@ -1,4 +1,4 @@
-# 덧붙이기 전용. BOM 없이 쓴다.
+﻿# 덧붙이기 전용. BOM 없이 쓴다.
 param([Parameter(Mandatory)][string]$Root,[Parameter(Mandatory)][string]$HypId,
       [double]$Metric,[string]$Status,[string]$Stamp = "")
 $ErrorActionPreference = "Stop"
