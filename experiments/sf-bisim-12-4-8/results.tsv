@@ -1,2 +1,3 @@
 hyp_id	commit	metric	status	note
 H-001	(pending)	0.75	accepted	first
+H-002	(pending)	1	rejected	best=0.75
