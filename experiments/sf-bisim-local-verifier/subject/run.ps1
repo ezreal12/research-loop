@@ -35,12 +35,15 @@ $validStat  = @('ok','alert')
 
 # --- Helpers ------------------------------------------------------------------
 function Get-AllowedKey {
-    # Deterministic per-agent key (1 key per agent).
+    # Deterministic per-agent key (one entry from the 2x3 ontology lattice).
     param($idx)
-    # 6 keys: 0=marker/red, 1=marker/blue, 2=relay/red, 3=relay/blue, 4=base/red, 5=base/blue
-    $etype  = $validEt[[Math]::Floor($idx / 2)]
-    $color  = if (($idx % 2) -eq 0) { 'red' } else { 'blue' }
-    return @{ etype=$etype; color=$color; status='ok' }
+    # Wrap-around mod ensures: for any N, every agent gets a real (etype, color, status)
+    # from the 3x2x2 = 12-cell lattice. Previously used Floor($idx/2) which silently
+    # returned $null for idx >= 6, producing empty-string keys (cf. probe-3-scale).
+    $etype  = $validEt[[Math]::Floor($idx / 2) % $validEt.Count]
+    $color  = $validColor[$idx % $validColor.Count]
+    $status = $validStat[$idx % $validStat.Count]
+    return @{ etype=$etype; color=$color; status=$status }
 }
 
 function Is-Conformant {

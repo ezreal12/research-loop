@@ -46,3 +46,15 @@
   3. aux < 0.30 → global invariant 자체가 깨짐 → **가설 폐기**.
 - 수정 대상: subject/run.ps1 에 comm_prob 파라미터 추가 필요
 - 상태: done (round commit 40cc7d5 ACCEPTED with metric=1.0; comm_prob=0.9 에서도 clean_hold + failure_break 완벽 판별)
+
+
+## H-005
+- 근거: INTERNAL_BACKLOG.md A1 (probe-3-scale reproducible at N >= 6); sources.md#S-3 (§5.13 disjointness threshold). [배경: A1 버그로 v0.1 의 metric=1.0 은 trivial disjointness 였을 가능성 (적대 검증 §9.3).]
+- 주장: A1 fix 후 (`Get-AllowedKey` 가 12-cell lattice 에서 wrap-around mod), N=10 / Runs=10 / alternating failure 에서 **failure_hold_rate >= 0.4** 이다. 즉 disjointness 가 trivial 한 상태에서 벗어나, failure mode 의 override 가 실제 metric 에 반영된다.
+- 예측: eval/run.ps1 출력의 `failure_global_hold_total/failure_run_total >= 0.40` (= override 가 비-zero 비율 성공). 동시에 `clean_hold_rate` 가 0.6 이상으로 떨어지지 않으면 OK.
+- 측정: eval/run.ps1 의 metric 과 auxiliary 출력.
+- 반증 조건:
+  1. failure_hold_rate == 0.0 ⇒ fix 가 실제로 wrap 동작 안 함, 또는 override 가 여전히 안 잡힘 ⇒ **가설 기각** (코드 또는 값 매핑 검토).
+  2. clean_hold_rate == 0.0 ⇒ fix 가 clean 까지 깨뜨림 ⇒ **가설 기각** (wrap 이 너무 빈번).
+- 측정 대상: subject/run.ps1 (fix 적용 후)
+- 상태: queued
