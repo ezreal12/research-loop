@@ -108,3 +108,15 @@
   2. subject seed=42 결과 변동 (예: local_pass_total != 2553) ⇒ reproducibility 깨짐 ⇒ 가설 기각.
 - 수정 대상: subject/run.ps1 (Get-Signature 의 [0..7] )
 - 상태: queued
+
+
+## H-010
+- 근거: INTERNAL_BACKLOG.md P1-A4 (HMAC 입력). [배경: sig 계산이 raw SHA-256 – secret 없음. 누구나 sig 계산 가능 = 누구나 proposal 위조 가능.]
+- 주장: `Get-Signature` 를 raw SHA-256 → HMAC-SHA-256 로 교체. -Secret arg / env var SF_BISIM_SECRET / default fallback 3단계 우선순위. reproducibility 유지 (A2/A3 와 같음).
+- 예측: (a) verify_a4 에서 다른 secret 으로는 다른 sig, 같은 secret 으로는 같은 sig. (b) HMAC sig 은 raw SHA-256 sig 와 다름. (c) subject seed=42 default 결과는 H-009 일치 (local_pass_total=2553 등).
+- 측정: verify_a4 + subject seed=42 실행.
+- 반증 조건:
+  1. 같은 secret 에서 다른 sig ⇒ HMAC 입력 미동일 ⇒ 가설 기각.
+  2. default seed=42 결과 변동 (예: local_pass_total != 2553) ⇒ reproducibility 깨짐 ⇒ 가설 기각.
+- 수정 대상: subject/run.ps1 (param Secret, secret resolution, Get-Signature to HMAC)
+- 상태: queued

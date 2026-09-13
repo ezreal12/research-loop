@@ -25,12 +25,31 @@ param(
     [int]$Seed = 42,
     # A5 external failure mode control (clean / failure / alternating / all-failure).
     [ValidateSet('clean','failure','alternating','all-failure')]
-    [string]$FailureMode = 'alternating'
+    [string]$FailureMode = 'alternating',
+    # A4 (INTERNAL_BACKLOG.md P1-A4): HMAC secret. Defaults to env var SF_BISIM_SECRET.
+
+    # If neither is set, falls back to a deterministic 32-byte default (dev-only; emits warning).
+    [string]$Secret = ''
 )
 
 $ErrorActionPreference = "Stop"
 $rand = New-Object System.Random($Seed)
 
+# A4 (INTERNAL_BACKLOG.md P1-A4): HMAC secret resolution.
+# precedence: -Secret arg > $env:SF_BISIM_SECRET > deterministic default (dev-only).
+# The deterministic default keeps existing seed=42 reproducibility intact while a
+# single-shot warning reminds the operator to override before any real deployment.
+if ($Secret -ne '') {
+    $hmacKeyBytes = [Text.Encoding]::UTF8.GetBytes($Secret)
+    $hmacSource   = '-Secret'
+} elseif ($env:SF_BISIM_SECRET -and $env:SF_BISIM_SECRET -ne '') {
+    $hmacKeyBytes = [Text.Encoding]::UTF8.GetBytes($env:SF_BISIM_SECRET)
+    $hmacSource   = 'env:SF_BISIM_SECRET'
+} else {
+    $hmacKeyBytes = [Text.Encoding]::UTF8.GetBytes('sf-bisim-default-secret-DO-NOT-USE-IN-PROD')
+    $hmacSource   = 'default-dev-secret'
+    Write-Warning "[A4] HMAC secret not provided; using dev-only fallback. Set -Secret or `$env:SF_BISIM_SECRET for production."
+}
 # --- Ontology -----------------------------------------------------------------
 $validEt    = @('marker','relay','base')
 $validColor = @('red','blue')
@@ -60,12 +79,15 @@ function Get-Signature {
     # sequence number so that identical input tuples produce distinct signatures.
     # Without this, an attacker can replay the same proposal and the verifier treats
     # it as a fresh commit (cf. probe-multi-prop).
-    # A3 (INTERNAL_BACKLOG.md P0-A3): emit 8 bytes (64-bit) of the SHA-256 hash so
-    # that birthday-bound pushes from ~65K (32-bit) to ~4G (64-bit). The previous
-    # 4-byte prefix collided empirically around proposal 62,761 (cf. probe-2-birthday).
+    # A3 (INTERNAL_BACKLOG.md P0-A3): emit 8 bytes (64-bit) of the hash so
+    # that birthday-bound pushes from ~65K (32-bit) to ~4G (64-bit).
+    # A4 (INTERNAL_BACKLOG.md P1-A4): use HMAC-SHA-256 keyed by $hmacKeyBytes so
+    # that an attacker without the secret cannot compute valid signatures.
     $s = "$agentId|$($e.etype)|$($e.color)|$($e.status)|$tick|$Seq"
     $bytes = [Text.Encoding]::UTF8.GetBytes($s)
-    $hash  = [System.Security.Cryptography.SHA256]::Create().ComputeHash($bytes)
+    $hmac  = New-Object System.Security.Cryptography.HMACSHA256
+    $hmac.Key = $hmacKeyBytes
+    $hash  = $hmac.ComputeHash($bytes)
     return [BitConverter]::ToString($hash[0..7]).Replace('-','').ToLower()
 }
 
