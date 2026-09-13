@@ -58,3 +58,15 @@
   2. clean_hold_rate == 0.0 ⇒ fix 가 clean 까지 깨뜨림 ⇒ **가설 기각** (wrap 이 너무 빈번).
 - 측정 대상: subject/run.ps1 (fix 적용 후)
 - 상태: queued
+
+
+## H-006
+- 근거: INTERNAL_BACKLOG.md P0-A5 (외부 failure mode 제어). [배경: v0.1 의 sim 은 alternating 하드코딩되어 library 사용자가 failure mode 를 externally trigger 못 했음.]
+- 주장: `subject/run.ps1 -FailureMode {clean,failure,alternating,all-failure}` parameter 가 4 mode 모두 정의된 명세로 작동. (clean → 0 failure runs, alternating → ~5/10, failure=all-failure → 10/10).
+- 예측: `-FailureMode=failure` 일 때 output.txt 의 failure_run_total=10, global_hold_total=0. `-FailureMode=clean` 일 때 failure_run_total=0, global_hold_total=10. 두 mode 의 metric 이 의미 있게 다름.
+- 측정: subject 를 -FailureMode={clean,failure} 각각으로 돌려서 output.txt 확인. 그 자체가 evidence.
+- 반증 조건:
+  1. -FailureMode=failure 에서 failure_run_total != 10 ⇒ 인터페이스 미작동 ⇒ 가설 기각.
+  2. -FailureMode=clean 에서 failure_run_total != 0 ⇒ 인터페이스 미작동 ⇒ 가설 기각.
+- 수정 대상: subject/run.ps1 (param 블록 + isFailure switch)
+- 상태: queued

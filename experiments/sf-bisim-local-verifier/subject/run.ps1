@@ -15,14 +15,17 @@
 # Output: subject/output.txt with key=value integer lines that eval/run.ps1 parses.
 
 param(
-    [string]$Root = ".",
-    [int]$N = 10,                  # number of agents
-    [int]$Runs = 10,                # independent runs
-    [int]$Ticks = 30,               # ticks per run
-    [double]$CommProb = 1.0,        # probabilistic mode: prob that proposal is delivered to global memory (default 1.0 = deterministic)
+[string]$Root = ".",
+[int]$N = 10,                  # number of agents
+[int]$Runs = 10,                # independent runs
+[int]$Ticks = 30,               # ticks per run
+[double]$CommProb = 1.0,        # probabilistic mode: prob that proposal is delivered to global memory (default 1.0 = deterministic)
 [double]$ClockDrift = 0.0,
     [double]$OntoMismatch = 0.0,
-    [int]$Seed = 42
+    [int]$Seed = 42,
+    # A5 external failure mode control (clean / failure / alternating / all-failure).
+    [ValidateSet('clean','failure','alternating','all-failure')]
+    [string]$FailureMode = 'alternating'
 )
 
 $ErrorActionPreference = "Stop"
@@ -69,8 +72,13 @@ $failureLocalPass  = 0
 $failureGlobalHld  = 0
 
 for ($run = 0; $run -lt $Runs; $run++) {
-    # Failure injection: every other run is failure-mode
-    $isFailure = (($run % 2) -eq 1)
+    # A5: Failure mode is now controlled externally (was hardcoded 'alternating').
+    $isFailure = switch ($FailureMode) {
+        'clean'        { $false }
+        'failure'      { $true }
+        'all-failure'  { $true }
+        'alternating'  { (($run % 2) -eq 1) }
+    }
     $cd = if ($isFailure) { [Math]::Max($ClockDrift, 0.3) } else { 0.0 }
     $om = if ($isFailure) { [Math]::Max($OntoMismatch, 0.25) } else { 0.0 }
 
