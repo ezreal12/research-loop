@@ -96,3 +96,15 @@
   2. subject 에서 convergence_tick_sum 이 A7 의 145 와 다름 ⇒ reproducibility 깨짐 ⇒ 가설 기각.
 - 수정 대상: subject/run.ps1 (Get-Signature + proposalSeq counter + global var reset)
 - 상태: queued
+
+
+## H-009
+- 근거: INTERNAL_BACKLOG.md P0-A3 (64-bit sig 확장). [배경: probe-2-birthday 에서 100K 안에 62761번째에서 collision.]
+- 주장: `Get-Signature` 가 hash 의 8 byte (64-bit) 를 반환. 32-bit (4 byte) 와 비교하여 birthday-bound 가 65K 에서 4G 로 증가.
+- 예측: 합성 검증 (verify_a3)에서 32-bit 가 100K 안에 collision, 64-bit 가 collision 없음. subject default seed=42 결과는 reproducibility 유지 (local_pass_total=2553 등 H-008 일치).
+- 측정: 합성 검증 함수 직접 실행 후 32-bit=collision 위치, 64-bit=none in 100K.
+- 반증 조건:
+  1. 64-bit 100K 안에 collision ⇒ A3 fix 잘못 적용 ⇒ 가설 기각.
+  2. subject seed=42 결과 변동 (예: local_pass_total != 2553) ⇒ reproducibility 깨짐 ⇒ 가설 기각.
+- 수정 대상: subject/run.ps1 (Get-Signature 의 [0..7] )
+- 상태: queued

@@ -60,10 +60,13 @@ function Get-Signature {
     # sequence number so that identical input tuples produce distinct signatures.
     # Without this, an attacker can replay the same proposal and the verifier treats
     # it as a fresh commit (cf. probe-multi-prop).
+    # A3 (INTERNAL_BACKLOG.md P0-A3): emit 8 bytes (64-bit) of the SHA-256 hash so
+    # that birthday-bound pushes from ~65K (32-bit) to ~4G (64-bit). The previous
+    # 4-byte prefix collided empirically around proposal 62,761 (cf. probe-2-birthday).
     $s = "$agentId|$($e.etype)|$($e.color)|$($e.status)|$tick|$Seq"
     $bytes = [Text.Encoding]::UTF8.GetBytes($s)
     $hash  = [System.Security.Cryptography.SHA256]::Create().ComputeHash($bytes)
-    return [BitConverter]::ToString($hash[0..3]).Replace('-','').ToLower()
+    return [BitConverter]::ToString($hash[0..7]).Replace('-','').ToLower()
 }
 
 # --- Run ----------------------------------------------------------------------
