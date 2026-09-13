@@ -187,3 +187,19 @@ ip — 운영자가 "당장 멈춰라" 를 명시적으로 요청할 수 없음.
 - 상태: queued
 
 
+## H-016
+- 근거: INTERNAL_BACKLOG.md P2-3.1 (NTP / leap second skew). [배경: 분산 환경 time 모델이 안 잡혀 있음. tick-counter 만 있고 진짜 clock drift 미검증.]
+- 주장: subject/run.ps1 에 -NtpOffsetMs=0, -LeapSecondTick=-1 추가. proposal 시그와 메모리 entry 의 tick 값을 effectiveTick = tick + nt
+pTickDelta 로 교정. default = 0 / -1 → base 확정 시 시드=42 결과 그대로.
+- 예측: (a) default args ⇒ output.txt 의 local_pass_total=2553, monotonicity_violations=5 (변하지 않음). (b) -NtpOffsetMs 1000 -LeapSecondTick 5 ⇒ chain_head와 convergence_tick_sum 변경 (기제 1.0=4
+9e0cc8e -> 52ca79a9, convergence 145 -> 155). (c) eval metric 1.0 유지 (default round).
+- 측정: parse_check + default sanity + off-default sanity.
+- 반증 조건:
+  1. parse_check FAIL ⇒ param-block brace 오작동.
+  2. default args 에서 chain_head/monotonicity 변경 ⇒ baseline 재현성 깨짐.
+  3. off-default 가 default 와 동일 ⇒ wiring x.
+- 수정 대상: subject/run.ps1 (-NtpOffsetMs, -LeapSecondTick, 2 summary lines)
+- 상태: queued
+
+
+

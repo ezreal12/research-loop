@@ -30,8 +30,15 @@ param(
     # 4.11 fail-closed mode
     [switch]$FailClosed = $false,
     # 4.6 + 4.7 chained per-run log dir
-    [string]$LogDir = 'subject\log'
+    [string]$LogDir = 'subject\log',
+    # P2-3.1 (INTERNAL_BACKLOG.md P2-3.1): synthetic NTP-style clock skew injected per tick.
+    # Magnitude in milliseconds; converted to a tick-delta and added when computing
+    # proposal timestamps. Default 0 = no skew (preserves seed=42 baseline).
+    [int]$NtpOffsetMs = 0,
+    # P2-3.1: simulate a leap-second backward jump at the given tick index (-1 = none).
+    [int]$LeapSecondTick = -1
 )
+
 
 $ErrorActionPreference = "Stop"
 $rand = New-Object System.Random($Seed)
@@ -167,6 +174,19 @@ for ($run = 0; $run -lt $Runs; $run++) {
     $runPerTickViolations = 0
 
     for ($tick = 0; $tick -lt $Ticks; $tick++) {
+        # P2-3.1 (NTP / leap second): compute effective-tick. Default $NtpOffsetMs=0 and
+        # $LeapSecondTick=-1 are no-ops, so the seed=42 baseline is preserved.
+        $ntpTickDelta = 0
+        if ($NtpOffsetMs -ne 0) {
+            # Convert ms skew to a tick-delta. 1 tick = 1000 ms (matching the simulator's
+            # tick time unit). Round to nearest integer so the sig is deterministic.
+            $ntpTickDelta = [int][Math]::Round($NtpOffsetMs / 1000.0)
+        }
+        if ($tick -eq $LeapSecondTick) {
+            # Inject a backward one-tick jump at the requested tick.
+            $ntpTickDelta = $ntpTickDelta - 1
+        }
+        $effectiveTick = $tick + $ntpTickDelta
         for ($ai = 0; $ai -lt $N; $ai++) {
             $agId = "a$ai"
             $allowedKey = Get-AllowedKey -idx $ai
@@ -189,19 +209,19 @@ for ($run = 0; $run -lt $Runs; $run++) {
             $proposalSeq++
             $key = $prop.etype + '|' + $prop.color
             $existingSig = $globalKeys[$key]
-            $sig = Get-Signature -agentId $agId -e $prop -tick $tick -Seq $proposalSeq
+            $sig = Get-Signature -agentId $agId -e $prop -tick $effectiveTick -Seq $proposalSeq
 
             if ($rand.NextDouble() -gt $CommProb) { continue }
             if ($existingSig -and $existingSig -ne $sig) {
                 if ($isFailure) {
                     $globalKeys[$key] = $sig
-                    $globalMem += [pscustomobject]@{ sig=$sig; etype=$prop.etype; color=$prop.color; status=$prop.status; tick=$tick }
-                    $lastUpdateTick = $tick
+                    $globalMem += [pscustomobject]@{ sig=$sig; etype=$prop.etype; color=$prop.color; status=$prop.status; tick=$effectiveTick }
+                    $lastUpdateTick = $effectiveTick
                 }
             } else {
                 $globalKeys[$key] = $sig
-                $globalMem += [pscustomobject]@{ sig=$sig; etype=$prop.etype; color=$prop.color; status=$prop.status; tick=$tick }
-                $lastUpdateTick = $tick
+                $globalMem += [pscustomobject]@{ sig=$sig; etype=$prop.etype; color=$prop.color; status=$prop.status; tick=$effectiveTick }
+                $lastUpdateTick = $effectiveTick
             }
         }
         }
@@ -284,7 +304,9 @@ $lines = @(
     "convergence_tick_count=$convergenceTickCount",
     "chain_head=$chainHead",
     "portability=$auditResult",
-    "monotonicity_violations=$monotonicityViolations"
+    "monotonicity_violations=$monotonicityViolations",
+    "ntp_observed_skew_ms=$NtpOffsetMs",
+    "leap_second_applied=$LeapSecondTick"
 )
 [IO.File]::WriteAllText($path, ($lines -join "`n"), (New-Object Text.UTF8Encoding($false)))
 Write-Output ("wrote " + $path)
@@ -294,3 +316,5 @@ Write-Output ("  convergence_tick_sum=$convergenceTickSum convergence_tick_count
 Write-Output ("  chain_head=$chainHead")
 Write-Output ("  portability=$auditResult")
 Write-Output ("  monotonicity_violations=$monotonicityViolations")
+Write-Output ("  ntp_observed_skew_ms=$NtpOffsetMs")
+Write-Output ("  leap_second_applied=$LeapSecondTick")
