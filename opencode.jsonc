@@ -1,0 +1,13 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+  "model": "MiniMax/MiniMax-M3",
+  "permission": {
+    "bash": {
+      "powershell*rl/round.ps1*": "allow",
+      "powershell*rl/guard.ps1*": "allow",
+      "powershell*rl/init-experiment.ps1*": "allow",
+      "git status*": "allow", "git log*": "allow", "git diff*": "allow",
+      "*": "ask"
+    }
+  }
+}
