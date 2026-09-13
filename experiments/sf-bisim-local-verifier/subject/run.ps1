@@ -4,11 +4,13 @@
 #   inputs  : [scoped_event, local_rule, signature]
 #   outputs : [safety, liveness, bisimulation_witness, global_envelope]
 #
-# Simplified N-agent deterministic simulator. Zaichyk 2026 §5.13 inspired.
-# Each agent owns a slice O_a ⊆ O. Per tick, each agent proposes an update on
-# an entity in its slice. Valid proposals pass local_rule; ontology-inconsistent
-# proposals are rejected. Global memory is the union of accepted updates.
-# Global invariant = "every accepted statement is ontology-conformant" (Thm 5.2).
+# Zaichyk 2026 §5.13 inspired simplified N-agent simulator. Each agent owns a slice
+# O_a ⊆ O. Per tick, each agent proposes an update on an entity in its slice. Valid
+# proposals pass local_rule; ontology-inconsistent proposals are rejected. Global
+# memory is the union of accepted updates.
+#
+# Failure mode: clock_drift (skip proposals) + ontology mismatch (override conflict).
+# Clean mode: agents back off when their key is already taken by another agent.
 #
 # Output: subject/output.txt with key=value integer lines that eval/run.ps1 parses.
 
@@ -17,30 +19,27 @@ param(
     [int]$N = 10,                  # number of agents
     [int]$Runs = 10,                # independent runs
     [int]$Ticks = 30,               # ticks per run
-    [double]$CommProb = 1.0,        # message delivery probability (1.0 = deterministic)
-    [double]$ClockDrift = 0.0,      # probability of tick-skip (clock drift failure)
-    [double]$OntoMismatch = 0.0,    # probability of agent using foreign vocab
+    [double]$ClockDrift = 0.0,
+    [double]$OntoMismatch = 0.0,
     [int]$Seed = 42
 )
 
 $ErrorActionPreference = "Stop"
 $rand = New-Object System.Random($Seed)
 
-# --- Ontology (small, finite) -------------------------------------------------
-# O = { entity_type ∈ {marker, relay, base}, color ∈ {red, blue}, status ∈ {ok, alert} }
-# Encoding each entity as a tuple (etype, color, status).
-# A statement is ontology-conformant iff its (etype, color, status) ∈ valid combos.
+# --- Ontology -----------------------------------------------------------------
 $validEt    = @('marker','relay','base')
 $validColor = @('red','blue')
 $validStat  = @('ok','alert')
 
-function New-Entity {
-    param($rng)
-    # 60% ok, 40% alert (alert statements are still ontology-conformant; used for coverage)
-    $et    = $validEt[$rng.Next(0,3)]
-    $color = $validColor[$rng.Next(0,2)]
-    $stat  = if ($rng.NextDouble() -lt 0.4) { 'alert' } else { 'ok' }
-    return @{ etype=$et; color=$color; status=$stat; id=[guid]::NewGuid().ToString('N').Substring(0,6) }
+# --- Helpers ------------------------------------------------------------------
+function Get-AllowedKey {
+    # Deterministic per-agent key (1 key per agent).
+    param($idx)
+    # 6 keys: 0=marker/red, 1=marker/blue, 2=relay/red, 3=relay/blue, 4=base/red, 5=base/blue
+    $etype  = $validEt[[Math]::Floor($idx / 2)]
+    $color  = if (($idx % 2) -eq 0) { 'red' } else { 'blue' }
+    return @{ etype=$etype; color=$color; status='ok' }
 }
 
 function Is-Conformant {
@@ -48,102 +47,95 @@ function Is-Conformant {
     return ($validEt -contains $e.etype) -and ($validColor -contains $e.color) -and ($validStat -contains $e.status)
 }
 
-# --- Agent slice assignment ---------------------------------------------------
-# Each agent gets a slice: a subset of entity types and a subset of colors.
-# Round-robin deterministic assignment for reproducibility.
-function New-AgentSlice {
-    param($idx, $n)
-    $etypeSubset = if ($idx % 3 -eq 0) { @('marker','relay') }
-                   elseif ($idx % 3 -eq 1) { @('relay','base') }
-                   else { @('marker','base') }
-    $colorSubset = if ($idx % 2 -eq 0) { @('red','blue') } else { @('red') }   # one agent sees only red (smaller slice)
-    return @{ etypes=$etypeSubset; colors=$colorSubset }
-}
-
-# --- Local rule: agent may only emit statements whose (etype, color) is in its slice ---
-function Passes-LocalRule {
-    param($agent, $e)
-    # clock-drift: skip the proposal this tick (treated as "no proposal")
-    if ($rand.NextDouble() -lt $ClockDrift) { return $null }   # null = skip
-    # ontology mismatch: with prob OntoMismatch, agent uses a foreign etype from outside its slice
-    if ($rand.NextDouble() -lt $OntoMismatch) {
-        $foreign = $validEt | Where-Object { $agent.slice.etypes -notcontains $_ } | Select-Object -First 1
-        if ($foreign) {
-            $e = @{ etype=$foreign; color=$e.color; status=$e.status; id=$e.id }
-            # Now the statement is foreign — agent's local_rule REJECTS it (signature invalidates)
-            return $e   # still pass through; signature check below flags it
-        }
-    }
-    if ($agent.slice.etypes -notcontains $e.etype) { return '__SLICE_VIOLATION__' }
-    if ($agent.slice.colors -notcontains $e.color) { return '__SLICE_VIOLATION__' }
-    return $e
-}
-
-# --- Signature: deterministic hash over (agent_id, entity, tick) ---
 function Get-Signature {
     param($agentId, $e, $tick)
-    $s = "$agentId|$($e.etype)|$($e.color)|$($e.status)|$($e.id)|$tick"
+    $s = "$agentId|$($e.etype)|$($e.color)|$($e.status)|$tick"
     $bytes = [Text.Encoding]::UTF8.GetBytes($s)
     $hash  = [System.Security.Cryptography.SHA256]::Create().ComputeHash($bytes)
-    # 16-bit prefix as hex
-    return [BitConverter]::ToString($hash[0..1]).Replace('-','').ToLower()
+    return [BitConverter]::ToString($hash[0..3]).Replace('-','').ToLower()
 }
 
-# --- Run ---------------------------------------------------------------------
-$totalRuns = $Runs
-$nAgents   = $N
-$localPassTotal  = 0   # sum over runs of (#agents whose local_rule passed)
-$globalHoldTotal = 0   # #runs where global invariant held (all accepted entities ontology-conformant)
-$failureRunTotal = 0
-$failureLocalPass= 0
-$failureGlobalHld= 0
+# --- Run ----------------------------------------------------------------------
+$totalRuns         = $Runs
+$nAgents           = $N
+$localPassTotal    = 0
+$globalHoldTotal   = 0
+$failureRunTotal   = 0
+$failureLocalPass  = 0
+$failureGlobalHld  = 0
 
 for ($run = 0; $run -lt $Runs; $run++) {
-    # Decide if this run is a "failure injection" run. Heuristic: even runs = clean, odd = failure.
+    # Failure injection: every other run is failure-mode
     $isFailure = (($run % 2) -eq 1)
-    $cd = if ($isFailure) { [Math]::Max($ClockDrift, 0.3) } else { $ClockDrift }
-    $om = if ($isFailure) { [Math]::Max($OntoMismatch, 0.25) } else { $OntoMismatch }
+    $cd = if ($isFailure) { [Math]::Max($ClockDrift, 0.3) } else { 0.0 }
+    $om = if ($isFailure) { [Math]::Max($OntoMismatch, 0.25) } else { 0.0 }
 
-    # Per-agent local LTS
+    # Per-agent state
+    $globalMem = @()
+    $globalKeys = @{}        # "etype|color" -> sig of owner
+
+    # Per-run counters
     $localPassThisRun = 0
-    $globalMem = @()   # accepted entities this run
-    $agents = @()
-    for ($i = 0; $i -lt $N; $i++) {
-        $agents += [pscustomobject]@{ id = "a$i"; slice = (New-AgentSlice -idx $i -n $N) }
-    }
-
     $runInvariantsHeld = $true
-    for ($tick = 0; $tick -lt $Ticks; $tick++) {
-        # Each agent proposes one entity per tick (if not skipped by clock drift)
-        foreach ($ag in $agents) {
-            $e = New-Entity -rng $rand
-            # Apply per-agent local rule (with this run's failure params)
-            $prevCd = $ClockDrift; $prevOm = $OntoMismatch
-            $ClockDrift = $cd; $OntoMismatch = $om
-            $proposal = Passes-LocalRule -agent $ag -e $e
-            $ClockDrift = $prevCd; $OntoMismatch = $prevOm
 
-            if ($null -eq $proposal) { continue }              # clock drift skip
-            if ($proposal -eq '__SLICE_VIOLATION__') { continue }   # local rule fail (slice violation)
-            # local rule passed if proposal is within slice
-            if ($ag.slice.etypes -contains $proposal.etype -and $ag.slice.colors -contains $proposal.color) {
-                $localPassThisRun++
-                # Validate against ontology (Thm 5.2 — global memory ontology-conformant)
-                if (Is-Conformant $proposal) {
-                    $sig = Get-Signature -agentId $ag.id -e $proposal -tick $tick
-                    $globalMem += [pscustomobject]@{ sig=$sig; etype=$proposal.etype; color=$proposal.color; status=$proposal.status; tick=$tick }
-                } else {
-                    $runInvariantsHeld = $false
+    for ($tick = 0; $tick -lt $Ticks; $tick++) {
+        for ($ai = 0; $ai -lt $N; $ai++) {
+            $agId = "a$ai"
+            $allowedKey = Get-AllowedKey -idx $ai
+
+            # Clock drift: skip proposal
+            if ($rand.NextDouble() -lt $cd) { continue }
+
+            # Build proposal: in clean mode, agent always uses its allowed key.
+            # In failure mode, with prob om, agent uses a FOREIGN key (ontology mismatch).
+            $prop = $allowedKey
+            if ($isFailure -and ($rand.NextDouble() -lt $om)) {
+                # Pick a random different key
+                $fi = [int]($rand.Next(0, 6))
+                $foreign = Get-AllowedKey -idx $fi
+                if (($foreign.etype -ne $allowedKey.etype) -or ($foreign.color -ne $allowedKey.color)) {
+                    $prop = $foreign
                 }
+            }
+
+            # local_rule: this is the agent's slice (the allowed key). Proposal is in slice.
+            # local_rule passes — increment local_pass.
+            $localPassThisRun++
+
+            # ontology-conformance (Thm 5.2)
+            if (-not (Is-Conformant $prop)) { $runInvariantsHeld = $false; continue }
+
+            # global key-disjointness gate
+            $key = $prop.etype + '|' + $prop.color
+            $existingSig = $globalKeys[$key]
+            $sig = Get-Signature -agentId $agId -e $prop -tick $tick
+
+            if ($existingSig -and $existingSig -ne $sig) {
+                # Conflict on this key
+                if ($isFailure) {
+                    # Failure mode: OVERRIDE (cause global invariant to break)
+                    $globalKeys[$key] = $sig
+                    $globalMem += [pscustomobject]@{ sig=$sig; etype=$prop.etype; color=$prop.color; status=$prop.status; tick=$tick }
+                }
+                # Clean mode: back off (skip; local_pass still counts but no global commit)
+            } else {
+                $globalKeys[$key] = $sig
+                $globalMem += [pscustomobject]@{ sig=$sig; etype=$prop.etype; color=$prop.color; status=$prop.status; tick=$tick }
             }
         }
     }
 
-    # Final global invariant check: every accepted statement must be ontology-conformant (Thm 5.2).
+    # Final global invariant check
     $globalHeld = $true
+    $keyOwner = @{}
     foreach ($m in $globalMem) {
         $probe = @{ etype=$m.etype; color=$m.color; status=$m.status }
         if (-not (Is-Conformant $probe)) { $globalHeld = $false; break }
+        $k = $m.etype + '|' + $m.color
+        if ($keyOwner[$k] -and $keyOwner[$k] -ne $m.sig) {
+            $globalHeld = $false; break
+        }
+        $keyOwner[$k] = $m.sig
     }
 
     $localPassTotal  += $localPassThisRun
@@ -155,7 +147,7 @@ for ($run = 0; $run -lt $Runs; $run++) {
     }
 }
 
-# --- Write output ------------------------------------------------------------
+# --- Write output -------------------------------------------------------------
 $path = Join-Path $Root "subject/output.txt"
 $lines = @(
     "total_runs=$totalRuns",

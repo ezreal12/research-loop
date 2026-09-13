@@ -1,7 +1,7 @@
 total_runs=10
 n_agents=10
-local_pass_total=1093
-global_hold_total=10
+local_pass_total=2560
+global_hold_total=5
 failure_run_total=5
-failure_local_pass_total=384
-failure_global_hold_total=5
+failure_local_pass_total=1060
+failure_global_hold_total=0
