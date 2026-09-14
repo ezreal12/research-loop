@@ -1,0 +1,21 @@
+hyp_id	commit	metric	status	note
+H-001	(pending)	1	accepted	first
+
+H-002	d9047ff	1	accepted	best=1
+H-003	f4dd368	1	accepted	best=1
+H-004	40cc7d5	1	accepted	best=1
+H-005	5a78eff	1	accepted	best=1
+H-006	43ecf81	1	accepted	best=1
+H-007	250943d	1	accepted	best=1
+H-008	571892b	1	accepted	best=1
+H-009	4ba7529	1	accepted	best=1
+H-010	7e2217d	1	accepted	best=1
+H-011	5aa0552	1	accepted	best=1
+H-012	3b33bc4	1	accepted	best=1
+H-013	b1875cb	1	accepted	best=1
+H-014	0bf0a5f	1	accepted	best=1
+H-015	9e1fe0a	1	accepted	best=1
+H-016	b38b1d8	1	accepted	best=1
+H-017	1fb3009	1	accepted	best=1
+H-018	5ae521a	1	accepted	best=1
+H-019	5a228e3	1	accepted	best=1
