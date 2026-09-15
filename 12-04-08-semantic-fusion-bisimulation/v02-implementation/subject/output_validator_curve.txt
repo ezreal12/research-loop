@@ -1,0 +1,13 @@
+validator_fail_rate_kappa=10.023
+validator_theoretical_bound_kappa=10.02
+validator_fail_rate_kappa=20.001
+validator_theoretical_bound_kappa=20.0004
+validator_fail_rate_kappa=30
+validator_theoretical_bound_kappa=38E-06
+validator_fail_rate_kappa=40
+validator_theoretical_bound_kappa=41.6E-07
+validator_fail_rate_kappa=50
+validator_theoretical_bound_kappa=53.2E-09
+validator_fail_rate_seed=42
+validator_fail_rate_trials=1000
+validator_fail_rate_phi_max=0.02
