@@ -64,11 +64,22 @@ function Is-Conformant {
 # IMPORTANT: O_a here is "the agent's allowed key", a single (etype,color,status).
 # Zaichyk's full O_a is a set of entities; for our 3-cell lattice,
 # per-agent slice = single (etype,color,status) tuple.
+#
+# PowerShell 5.1 quirk (v0.2.1 fix #1+#2, T1.2 fix): when @($x | Where-Object ...)
+# excludes everything, it returns $null (not @()). Downstream code
+# (BisimulationGame.ps1, Test-StutteringStep, Test-Invariant) iterates the
+# result without null-checking, so we explicitly guard:
+#   1. If $mem is $null or empty, return @() immediately
+#   2. After Where-Object, if result is $null (empty pipeline), return @()
+#   3. Use comma operator `,@(...)` to force array return type
 function Get-SliceProjection {
     param([array]$mem, [int]$idx)
+    if ($null -eq $mem -or $mem.Count -eq 0) { return @() }
     $allowed = Get-AllowedKey -idx $idx
     $k1 = "$($allowed.etype)|$($allowed.color)|$($allowed.status)"
-    return @($mem | Where-Object { ("$($_.etype)|$($_.color)|$($_.status)") -eq $k1 })
+    $result = @($mem | Where-Object { ("$($_.etype)|$($_.color)|$($_.status)") -eq $k1 })
+    if ($null -eq $result) { return @() }
+    return ,$result
 }
 
 # Get-AgentLocalMemory — Zaichyk Defn 5.12 (Agent Execution LTS):
@@ -166,6 +177,7 @@ function Test-Invariant {
     }
     return @{ held = $held; reason = $reason }
 }
+
 # ============================================================================
 # §5.2.3 + §7.1 + v0.2.1 fix #1+#2 — VERBOSE LOG WRITER
 # ============================================================================
@@ -208,7 +220,7 @@ function Write-VerboseLogEntry {
     $script:verboseLogLines++
 }
 
-
+# ============================================================================
 # §5.3 STUTTERING BISIMULATION (Thm 5.13) — primitive helpers
 # ============================================================================
 

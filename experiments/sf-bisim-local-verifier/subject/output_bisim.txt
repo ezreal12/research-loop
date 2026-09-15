@@ -1,0 +1,5 @@
+bisim_violations_alternating=1029
+bisim_violations_clean=0
+bisim_violations_all_failure=2019
+bisim_violations_paper_faithful=0
+bisim_holds_alternating=True
