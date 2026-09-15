@@ -1,0 +1,12 @@
+geom_tail_lambda_rho0_2=0.226337448559671
+geom_tail_mean_delay_rho0_2=4.41818181818182
+geom_tail_samples_rho0_2=220
+geom_tail_lambda_rho0_5=0.51881993896236
+geom_tail_mean_delay_rho0_5=1.92745098039216
+geom_tail_samples_rho0_5=510
+geom_tail_lambda_rho0_8=0.813765182186235
+geom_tail_mean_delay_rho0_8=1.22885572139303
+geom_tail_samples_rho0_8=804
+geom_tail_seed=42
+geom_tail_N=10
+geom_tail_Ticks=100
