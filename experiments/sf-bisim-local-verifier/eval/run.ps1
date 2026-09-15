@@ -51,6 +51,19 @@ $failureRunTotal  = Get-Int $lines "failure_run_total"
 $failureLocalPass = Get-Int $lines "failure_local_pass_total"
 $failureGlobalHld = Get-Int $lines "failure_global_hold_total"
 
+# Defensive: warn on unknown keys. Helps catch typos like `metric=` accidentally
+# placed in output.txt, or future fields the eval consumer must learn about.
+# Eval still parses silently for back-compat (regex doesn't choke on extra lines).
+$knownEvalKeys = @('total_runs','n_agents','local_pass_total','global_hold_total','failure_run_total','failure_local_pass_total','failure_global_hold_total')
+foreach ($ln in $lines) {
+    if ($ln -match '^(.+?)=(.+)$') {
+        $k = $Matches[1]
+        if ($k -notin $knownEvalKeys) {
+            Write-Warning "eval: unknown key '$k' in output.txt (ignored)"
+        }
+    }
+}
+
 # Defaults: missing -> 0
 if ($null -eq $totalRuns)       { $totalRuns = 0 }
 if ($null -eq $nAgents)         { $nAgents = 0 }

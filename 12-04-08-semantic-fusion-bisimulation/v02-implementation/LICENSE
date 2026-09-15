@@ -1,0 +1,70 @@
+MIT License (this project's original code)
+
+Copyright (c) 2026 the research-loop contributors
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+---
+
+## Upstream attributions
+
+This project is a *derived work* that re-implements the deterministic +
+probabilistic bisimulation demonstration described in:
+
+> Zaichyk, S. C. (2026). *Semantic Fusion: Verifiable Alignment in
+> Decentralized Multi-Agent Systems*. ACM Trans. Auton. Adapt. Syst. 21(3),
+> Art. 29. arXiv:2601.12580 [cs.MA]. DOI: 10.1145/3797042.
+> License: CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/)
+
+The reference architecture the paper describes is at
+https://github.com/fiazaich/SAR_MAS_sim (MIT license).
+
+---
+
+## What this means in practice
+
+- **Our code** (PowerShell simulator, eval, audits, visualization, scalability
+  bench) is MIT-licensed. You can use, copy, modify, redistribute, even
+  commercially. Just keep the copyright notice.
+
+- **Paper text / conceptual descriptions** of bisimulation, slice-projection,
+  refresh propagation, etc. that we paraphrase in our documentation files
+  are governed by the paper's CC BY 4.0 license. You must give appropriate
+  credit to the paper's author (Sofiya Zaichyk) and indicate any changes you
+  make.
+
+- **Algorithmic ideas** (the n_search=50 + n_relay=100 + n_rescue=100
+  search-and-rescue layout, seed=123 default, theorem_analysis.py tools)
+  are from the paper's reference implementation, which is MIT-licensed at
+  github.com/fiazaich/SAR_MAS_sim. We do NOT copy any code from there; our
+  PowerShell simulator is an independent re-implementation that exercises the
+  same conceptual checks (Thm 5.2 monotonic semantic coherence, Thm 5.6 slice
+  convergence, Thm 5.13 temporal bisimulation via empirical discrimination,
+  Thm 5.21 probabilistic coherence).
+
+---
+
+## What this does NOT grant
+
+- A right to claim "EU AI Act compliant", "SOC2 compliant", or any other
+  regulatory status. The paper and our work explicitly disclaim such claims
+  (see STANDARD_ARTIFACT_DRAFT.md and the project's scope.md §2).
+
+- A right to use the author's name or affiliation to endorse derived works
+  without explicit permission.

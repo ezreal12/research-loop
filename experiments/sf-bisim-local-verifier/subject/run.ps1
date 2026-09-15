@@ -1,4 +1,4 @@
-﻿# subject/run.ps1 — Semantic Fusion Bisimulation Local Verifier (deterministic demo)
+﻿# subject/run.ps1 — Semantic Fusion Bisimulation Local Verifier (deterministic + probabilistic demo)
 #
 # Implements manifest_template:
 #   inputs  : [scoped_event, local_rule, signature]
@@ -29,8 +29,9 @@ param(
     [string]$Secret = '',
     # 4.11 fail-closed mode
     [switch]$FailClosed = $false,
-    # 4.6 + 4.7 chained per-run log dir
-    [string]$LogDir = 'subject\log',
+    # 4.6 + 4.7 chained per-run log dir (forward-slash for cross-platform path separator consistency)
+    # DEPRECATED alias for $SubjectLogDir (kept for back-compat with H-012 era callers).
+    [string]$LogDir = 'subject/log',
     # P2-3.1 (INTERNAL_BACKLOG.md P2-3.1): synthetic NTP-style clock skew injected per tick.
     # Magnitude in milliseconds; converted to a tick-delta and added when computing
     # proposal timestamps. Default 0 = no skew (preserves seed=42 baseline).
@@ -105,7 +106,6 @@ function New-ChainEntry {
     $bytes = [Text.Encoding]::UTF8.GetBytes($payload)
     $sig = [BitConverter]::ToString($h.ComputeHash($bytes)).Replace('-','').ToLower()
     return @{ prev_hash = $prevHash; ts = $ts; content = $contentJson; sig = $sig }
-    return @{ prev_hash = $prevHash; ts = $ts; content = $contentJson; sig = $sig }
 }
 
 # P2-A6 (INTERNAL_BACKLOG.md P2-A6): per-tick monotonicity helper.
@@ -124,7 +124,11 @@ function Test-Invariant {
             $reason = "non-conformant: $($m.etype)/$($m.color)/$($m.status)"
             break
         }
-        $k = $m.etype + '|' + $m.color
+        # Keyspace now includes status (3-tuple), matching the signature input at L85
+        # and Zaichyk Defn 3.4 ontology validation where etype/color/status are distinct
+        # semantic coordinates. Previously (2-tuple) caused marker/red/ok vs marker/red/alert
+        # to falsely conflict under Test-Invariant.
+        $k = $m.etype + '|' + $m.color + '|' + $m.status
         if ($keyOwner[$k] -and $keyOwner[$k] -ne $m.sig) {
             $held = $false
             $existingShort = $keyOwner[$k].Substring(0, [Math]::Min(8, $keyOwner[$k].Length))
@@ -158,7 +162,8 @@ function Write-VerboseLogEntry {
     for ($i = 0; $i -lt $Mem.Count; $i++) {
         $probeKey1 = "$($Mem[$i].etype)/$($Mem[$i].color)/$($Mem[$i].status)"
         if ($Reason -match [regex]::Escape($probeKey1)) { $offending = $i; break }
-        $probeKey2 = "$($Mem[$i].etype)|$($Mem[$i].color)"
+        # 3-tuple key (was 2-tuple before status-in-key fix; kept up-to-date for new key-conflict reason format)
+        $probeKey2 = "$($Mem[$i].etype)|$($Mem[$i].color)|$($Mem[$i].status)"
         if ($Reason -match [regex]::Escape($probeKey2)) { $offending = $i; break }
     }
     $offSig = if ($offending -ge 0 -and $offending -lt $Mem.Count) { $Mem[$offending].sig } else { '' }
@@ -200,6 +205,16 @@ if (-not (Test-Path $absLogDir)) {
     New-Item -ItemType Directory -Path $absLogDir -Force | Out-Null
 }
 
+# Chain log integrity: wipe stale run-NNNN.json files from previous runs that may have
+# used a different -Runs value. Without this, a re-run with -Runs=5 leaves
+# run-0005.json ... run-NNNN.json from the previous -Runs=10 run, breaking the chain
+# (chain-head no longer matches the sum of on-disk entries).
+if (Test-Path $absLogDir) {
+    Get-ChildItem -Path $absLogDir -Filter 'run-*.json' -ErrorAction SilentlyContinue | ForEach-Object {
+        Remove-Item -LiteralPath $_.FullName -Force -ErrorAction SilentlyContinue
+    }
+}
+
 for ($run = 0; $run -lt $Runs; $run++) {
     $proposalSeq = 0
     $isFailure = switch ($FailureMode) {
@@ -209,7 +224,6 @@ for ($run = 0; $run -lt $Runs; $run++) {
         'alternating'  { (($run % 2) -eq 1) }
     }
     $cd = if ($isFailure) { [Math]::Max($ClockDrift, 0.3) } else { 0.0 }
-    $om = if ($isFailure) { [Math]::Max($OntoMismatch, 0.25) } else { 0.0 }
     $om = if ($isFailure) { [Math]::Max($OntoMismatch, 0.25) } else { 0.0 }
 
     # P2-3.5 (INTERNAL_BACKLOG.md P2-3.5): per-run synthetic agent_id derivation.
@@ -270,7 +284,7 @@ for ($run = 0; $run -lt $Runs; $run++) {
             if (-not (Is-Conformant $prop)) { $runInvariantsHeld = $false; continue }
 
             $proposalSeq++
-            $key = $prop.etype + '|' + $prop.color
+            $key = $prop.etype + '|' + $prop.color + '|' + $prop.status
             $existingSig = $globalKeys[$key]
             $sig = Get-Signature -agentId $agId -e $prop -tick $effectiveTick -Seq $proposalSeq
 
