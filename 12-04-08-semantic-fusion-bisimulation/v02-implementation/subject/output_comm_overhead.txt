@@ -1,0 +1,14 @@
+comm_overhead_at_f0_0=1
+comm_overhead_at_f0_1=21.4
+comm_overhead_at_f0_2=39.68
+comm_overhead_at_f0_3=61.76
+comm_overhead_at_f0_4=82.28
+comm_overhead_at_f0_5=101.7
+comm_overhead_at_f0_6=121.04
+comm_overhead_at_f0_7=140.54
+comm_overhead_at_f0_8=161.1
+comm_overhead_at_f0_9=182.04
+comm_overhead_at_f1_0=201
+comm_overhead_seed=42
+comm_overhead_repeats=50
+comm_overhead_num_agents=200
