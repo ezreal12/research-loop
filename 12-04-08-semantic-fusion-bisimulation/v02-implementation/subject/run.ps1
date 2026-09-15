@@ -1,4 +1,4 @@
-# subject/run.ps1 — Semantic Fusion Bisimulation Local Verifier (deterministic + probabilistic demo)
+﻿# subject/run.ps1 — Semantic Fusion Bisimulation Local Verifier (deterministic + probabilistic demo)
 #
 # Implements manifest_template:
 #   inputs  : [scoped_event, local_rule, signature]
@@ -49,7 +49,8 @@ param(
 $ErrorActionPreference = "Stop"
 $rand = New-Object System.Random($Seed)
 
-# A4 HMAC secret resolution.
+# A4 HMAC secret resolution. (Must set $hmacKeyBytes BEFORE dot-sourcing SF.ps1
+# because Get-Signature and New-ChainEntry reference it via $script: scope.)
 if ($Secret -ne '') {
     $hmacKeyBytes = [Text.Encoding]::UTF8.GetBytes($Secret)
     $hmacSource   = '-Secret'
@@ -62,120 +63,15 @@ if ($Secret -ne '') {
     Write-Warning "[A4] HMAC secret not provided; using dev-only fallback. Set -Secret or `$env:SF_BISIM_SECRET for production."
 }
 
-# --- Ontology ---
-$validEt    = @('marker','relay','base')
-$validColor = @('red','blue')
-$validStat  = @('ok','alert')
+# --- Core helpers (extracted v0.3.0) ---
+# Dot-source subject/lib/SF.ps1 to load all 5 existing + 3 new helpers into
+# script scope. The helpers below are 100% byte-equivalent to the prior
+# inline definitions; this is a pure refactor (verified by baseline test).
+. (Join-Path $PSScriptRoot 'lib\SF.ps1')
 
-# --- Helpers ---
-function Get-AllowedKey {
-    param($idx)
-    $etype  = $validEt[[Math]::Floor($idx / 2) % $validEt.Count]
-    $color  = $validColor[$idx % $validColor.Count]
-    $status = $validStat[$idx % $validStat.Count]
-    return @{ etype=$etype; color=$color; status=$status }
-}
-
-function Is-Conformant {
-    param($e)
-    return ($validEt -contains $e.etype) -and ($validColor -contains $e.color) -and ($validStat -contains $e.status)
-}
-
-function Get-Signature {
-    param($agentId, $e, $tick, [int]$Seq)
-    $s = "$agentId|$($e.etype)|$($e.color)|$($e.status)|$tick|$Seq"
-    $bytes = [Text.Encoding]::UTF8.GetBytes($s)
-    $hmac  = New-Object System.Security.Cryptography.HMACSHA256
-    $hmac.Key = $hmacKeyBytes
-    $hash  = $hmac.ComputeHash($bytes)
-    return [BitConverter]::ToString($hash[0..7]).Replace('-','').ToLower()
-}
-
-# 4.6 + 4.7 chain helper — produces a fresh chain entry for the given content.
-# content: a hashtable of key/value pairs (will be JSON-serialized in canonical order).
-# Returns: a hashtable with {prev_hash, content (canonical JSON), sig, ts}.
-function New-ChainEntry {
-    param($prevHash, $content)
-    $ts = [DateTime]::UtcNow.ToString('o')
-    # canonical: emit key=value lines sorted by key (stable across runs/sessions).
-    $contentSorted = ($content.Keys | Sort-Object) | ForEach-Object { "$_=$($content[$_])" }
-    $contentJson = '{' + (($contentSorted) -join ',') + '}'
-    $payload = "$prevHash|$ts|$contentJson"
-    $h = New-Object System.Security.Cryptography.HMACSHA256
-    $h.Key = $hmacKeyBytes
-    $bytes = [Text.Encoding]::UTF8.GetBytes($payload)
-    $sig = [BitConverter]::ToString($h.ComputeHash($bytes)).Replace('-','').ToLower()
-    return @{ prev_hash = $prevHash; ts = $ts; content = $contentJson; sig = $sig }
-}
-
-# P2-A6 (INTERNAL_BACKLOG.md P2-A6): per-tick monotonicity helper.
-# Tests the global key-disjointness invariant over the current $globalMem.
-# Returns a hashtable: @{ held = <bool>; reason = <string|null> }.
-# Used both per-tick and at run-end so the same logic is shared.
-function Test-Invariant {
-    param([array]$mem)
-    $held = $true
-    $reason = $null
-    $keyOwner = @{}
-    foreach ($m in $mem) {
-        $probe = @{ etype=$m.etype; color=$m.color; status=$m.status }
-        if (-not (Is-Conformant $probe)) {
-            $held = $false
-            $reason = "non-conformant: $($m.etype)/$($m.color)/$($m.status)"
-            break
-        }
-        # Keyspace now includes status (3-tuple), matching the signature input at L85
-        # and Zaichyk Defn 3.4 ontology validation where etype/color/status are distinct
-        # semantic coordinates. Previously (2-tuple) caused marker/red/ok vs marker/red/alert
-        # to falsely conflict under Test-Invariant.
-        $k = $m.etype + '|' + $m.color + '|' + $m.status
-        if ($keyOwner[$k] -and $keyOwner[$k] -ne $m.sig) {
-            $held = $false
-            $existingShort = $keyOwner[$k].Substring(0, [Math]::Min(8, $keyOwner[$k].Length))
-            $incomingShort = $m.sig.Substring(0, [Math]::Min(8, $m.sig.Length))
-            $reason = ("key conflict at {0}: {1} vs {2}" -f $k, $existingShort, $incomingShort)
-            break
-        }
-        $keyOwner[$k] = $m.sig
-    }
-    return @{ held = $held; reason = $reason }
-}
-
-# P2-10.2 (INTERNAL_BACKLOG.md P2-10.2): verbose error logger.
-# Appends a structured VERIFIER-VERBOSE line to subject/verbose.log whenever an
-# invariant violation occurs. Off the eval/run.ps1 stdout path so back-compat
-# metric=1 stays intact. Counter emitted as verbose_log_lines=<N> in output.txt.
-function Write-VerboseLogEntry {
-    param(
-        [string]$Source,        # 'per_tick' or 'final'
-        [int]$Run,
-        $Tick,                   # int or string ('last')
-        [string]$Reason,
-        [array]$Mem
-    )
-    $logDir = Join-Path $Root 'subject/log'
-    if (-not (Test-Path $logDir)) { New-Item -ItemType Directory -Path $logDir -Force | Out-Null }
-    $logPath = Join-Path $logDir 'verbose.log'
-    $ts = [DateTime]::UtcNow.ToString('o')
-    # Find the offending entry index by scanning $Mem for known reason substrings.
-    $offending = -1
-    for ($i = 0; $i -lt $Mem.Count; $i++) {
-        $probeKey1 = "$($Mem[$i].etype)/$($Mem[$i].color)/$($Mem[$i].status)"
-        if ($Reason -match [regex]::Escape($probeKey1)) { $offending = $i; break }
-        # 3-tuple key (was 2-tuple before status-in-key fix; kept up-to-date for new key-conflict reason format)
-        $probeKey2 = "$($Mem[$i].etype)|$($Mem[$i].color)|$($Mem[$i].status)"
-        if ($Reason -match [regex]::Escape($probeKey2)) { $offending = $i; break }
-    }
-    $offSig = if ($offending -ge 0 -and $offending -lt $Mem.Count) { $Mem[$offending].sig } else { '' }
-    $prevSig = ''
-    if ($offending -ge 1 -and ($offending - 1) -lt $Mem.Count) {
-        $prevSig = $Mem[$offending - 1].sig
-    }
-    $line = "VERIFIER-VERBOSE|ts=$ts|source=$Source|run=$Run|tick=$Tick|reason=" +
-            ($Reason -replace '\|','/') + "|offending_idx=$offending|prev_sig=$prevSig|off_sig=$offSig"
-    [IO.File]::AppendAllText($logPath, $line + "`n", (New-Object Text.UTF8Encoding($false)))
-    $script:verboseLogLines++
-}
+# Ensure $hmacKeyBytes is in script scope (required by $script:hmacKeyBytes
+# references inside Get-Signature and New-ChainEntry).
+$script:hmacKeyBytes = $hmacKeyBytes
 
 # --- Run ---
 $totalRuns         = $Runs

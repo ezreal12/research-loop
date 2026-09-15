@@ -54,7 +54,16 @@ $failureGlobalHld = Get-Int $lines "failure_global_hold_total"
 # Defensive: warn on unknown keys. Helps catch typos like `metric=` accidentally
 # placed in output.txt, or future fields the eval consumer must learn about.
 # Eval still parses silently for back-compat (regex doesn't choke on extra lines).
-$knownEvalKeys = @('total_runs','n_agents','local_pass_total','global_hold_total','failure_run_total','failure_local_pass_total','failure_global_hold_total')
+# v0.3.0 forward-compat keys (added in T1.4)
+$knownEvalKeys = @('total_runs','n_agents','local_pass_total','global_hold_total','failure_run_total','failure_local_pass_total','failure_global_hold_total',
+                   'convergence_tick_sum','convergence_tick_count','chain_head','portability','monotonicity_violations','ntp_observed_skew_ms','leap_second_applied','agent_id_collisions','verbose_log_lines',
+                   # v0.3.0 NEW keys (forward-compat for upcoming tasks)
+                   'bisim_violations','prob_bisim_violations','validator_fail_rate','validator_theoretical_bound','validator_curve',
+                   'geom_tail_lambda_rho0_2','geom_tail_lambda_rho0_5','geom_tail_lambda_rho0_8','geom_tail_survival',
+                   'sar_proposals','sar_invalid_accepted','survivor_detections','sar_event_log',
+                   'comm_overhead_at_f1','comm_overhead_curve',
+                   'pctl_coverage','pctl_unsupported','pctl_preservation_justified_via',
+                   'adversarial_injected','adversarial_rejected','adversarial_leaked')
 foreach ($ln in $lines) {
     if ($ln -match '^(.+?)=(.+)$') {
         $k = $Matches[1]
