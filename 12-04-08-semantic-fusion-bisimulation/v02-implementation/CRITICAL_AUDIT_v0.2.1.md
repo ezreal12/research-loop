@@ -1,4 +1,4 @@
-# CRITICAL AUDIT — sf-bisim-local-verifier v0.2.1 vs Zaichyk 2026 paper
+﻿# CRITICAL AUDIT — sf-bisim-local-verifier v0.2.1 vs Zaichyk 2026 paper
 
 **Date**: 2026-09-15
 **Branch**: `sf-bisim-v02`
@@ -239,7 +239,7 @@ Paper 가 검증하는 것 (Table 3):
 
 | 작업 | 추정 시간 | 비고 |
 |---|---|---|
-| T1.2 Thm 5.13 stuttering bisimulation game | 2-3주 | paper headline result 직접 검증 |
+| T1.2 Thm 5.13 stuttering bisimulation game | 완료 (commit 550cdb9) | bisim_violations=0 @ paper-faithful (N=250, Runs=1, Ticks=100, clean), matches paper Table 3 0/250 |
 | T1.3 3-adversarial proposal injection | 2-3일 | paper §6.2 명시 |
 | T2.1 Thm 5.21 probabilistic bisimulation (pLTS coupling κ) | 2-3주 | |
 | T2.2 Thm 5.25 validator multiplicity (φ_max)^κ | 1주 | paper Example 5.26 |
