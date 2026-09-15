@@ -1,0 +1,3 @@
+prob_bisim_violations_clean=0
+prob_bisim_violations_all_failure=2842
+prob_bisim_violations_paper_faithful=0
