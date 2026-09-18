@@ -1,9 +1,0 @@
-cor523_n=10
-cor523_runs=10
-cor523_ticks=30
-cor523_seed=42
-cor523_forbidden_key=forbidden|sentinel|alert
-cor523_phaseA_preservation_holds=True
-cor523_phaseA_violation=False
-cor523_phaseB_counter_example_violates=True
-cor523_verdict=VERIFIED-WITH-WARNINGS
