@@ -1,3 +1,0 @@
-adversarial_injected=3
-adversarial_rejected=3
-adversarial_leaked=0
