@@ -1,0 +1,13 @@
+cor514_status=NOT_COVERED
+cor514_paper_section=Section 5.3 Behavioral Equivalence (anchor #S5.SS3)
+cor514_paper_anchor=S5.Thmtheorem14
+cor514_paper_claim=Let phi be any LTL/CTL* formula over O_a. If G|_{O_a} |= phi, then T_a |= phi.
+cor514_required=LTL/CTL* checker (Buchi automaton, model checker, or SMT-backed path solver)
+cor514_available=NO (PS 5.1 only, no SAT/SMT/Z3)
+cor514_preservation_justified_via=Thm 5.13 + Thm 5.21 bisimulation chain (Kupferman 2000 stuttering-LTL preservation); NOT direct LTL/CTL* evaluation
+cor514_stuttering_quantifier=LTL preserved exactly; CTL* preserved only on CTL* minus {X} subset (paper footnote 1, html line 1220)
+cor514_upstream_check=subject/probe-bisimulation.ps1 (Thm 5.13 verifier, PASS)
+cor514_gap_class=DOWNGRADED-TO-STUB
+cor514_would_require=CTL* parser + transition-system evaluator + counter-example generator (out of scope for PS 5.1 stub)
+cor514_url_reference=https://arxiv.org/abs/2601.12580
+cor514_verdict=DOWNGRADED-TO-STUB

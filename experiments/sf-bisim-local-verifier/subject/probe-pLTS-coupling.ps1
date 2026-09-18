@@ -34,11 +34,14 @@ Set-Location -LiteralPath $root
 # Parse-check
 $tokens = $null; $errors = $null
 [System.Management.Automation.Language.Parser]::ParseFile((Join-Path $root 'subject/lib/SF.ps1'), [ref]$tokens, [ref]$errors) | Out-Null
-if ($errors) { Write-Output "[FAIL] SF.ps1 parse:"; exit 1 }
+if ($errors) { Write-Output "[FAIL] SF.ps1 parse: $($errors.Count) error(s):"; $errors | ForEach-Object { Write-Output ("  L{0}: {1}" -f $_.Extent.StartLineNumber, $_.Message) }; exit 1 }
 Write-Output "[OK] SF.ps1 parses ($($tokens.Count) tokens)"
 
 # Load SF helpers
 . (Join-Path $root 'subject/lib/SF.ps1')
+# Option A fix (Cycle 7): 7-predicate extended lattice eliminates 12-cell wrap-around collisions.
+# 7*4*4=112 unique cells; with N<=12 each agent has unique allowed key. No slice collision.
+Initialize-Ontology -Extended
 
 Write-Output ""
 Write-Output "=== T2.1 Thm 5.21 pLTS Coupling kappa (paper Table 3) ==="
@@ -79,7 +82,17 @@ function Invoke-PLTSCoupling {
         # For tick-by-tick check, store per-tick snapshots of all agents' local memory.
         # Structure: agentLocalTrace[agentIdx] = List of (tick, List<entry>) snapshots
         $agentLocalTraces = New-Object 'System.Collections.Generic.List[object]'
-        for ($i = 0; $i -lt $N; $i++) {
+        # Wave 7-2 fix: per-agent proposal history (for Get-AgentLocalMemory which now needs this).
+        $agentProposalHistory = @{}
+        for ($i = 0;
+            $i -lt $N;
+        $i++) {
+            $agentProposalHistory[$i] = New-Object 'System.Collections.Generic.List[object]'
+        }
+        # Per-agent per-tick local traces (List<List<entry>>) — initialize N empty lists.
+        for ($i = 0;
+        $i -lt $N;
+        $i++) {
             $agentLocalTraces.Add((New-Object 'System.Collections.Generic.List[object]'))
         }
 
@@ -104,23 +117,31 @@ function Invoke-PLTSCoupling {
 
                 if ($rand.NextDouble() -gt $CommProb) { continue }
 
+                # Option A fix: compute committed once, add to BOTH globalMem and agentProposalHistory
+                # when committed (clean history - only what actually entered global state).
                 $committed = $false
                 if ($existingSig -and $existingSig -ne $sig) {
                     if ($isFailure) { $committed = $true }
                 } else {
                     $committed = $true
                 }
-
                 if ($committed) {
                     $globalKeys[$key] = $sig
                     $globalMem.Add([pscustomobject]@{
                         sig=$sig; etype=$prop.etype; color=$prop.color; status=$prop.status; tick=$tick
                     })
+                    # Agent view of global: only proposals that actually integrated
+                    $agentProposalHistory[$agentIdx].Add([pscustomobject]@{
+                        sig=$sig; etype=$prop.etype; color=$prop.color; status=$prop.status; tick=$tick
+                    }) > $null
                 }
-                # ALWAYS record agent's local memory state (even if proposal was skipped,
-                # the agent's local state is their slice projection of globalMem at this tick)
-                $agentLocalAtTick = Get-SliceProjection -mem ($globalMem.ToArray()) -idx $agentIdx
-                $agentLocalTraces[$agentIdx].Add($agentLocalAtTick)
+            }
+            # Option A fix: both sides use Get-SliceProjection for semantic consistency.
+            for ($agentIdx = 0; $agentIdx -lt $N; $agentIdx++) {
+                $agentHistory = @($agentProposalHistory[$agentIdx].ToArray())
+                $agentViewOfGlobal = Get-SliceProjection -mem $agentHistory -idx $agentIdx
+                if ($null -eq $agentViewOfGlobal) { $agentViewOfGlobal = @() }
+                $agentLocalTraces[$agentIdx].Add(@($agentViewOfGlobal))
             }
             # After all agents have acted at this tick, check coupling
             $globalMemAtTick = @($globalMem | ForEach-Object { $_ })
@@ -141,7 +162,6 @@ function Invoke-PLTSCoupling {
             }
         }
     }
-
     return @{
         totalViolations    = $totalViolations
         perAgentViolations  = $perAgentViolations
@@ -207,3 +227,6 @@ if ($pass) {
     Write-Output "VERDICT: T2.1 fails acceptance ??see FAIL lines above"
     exit 1
 }
+
+
+

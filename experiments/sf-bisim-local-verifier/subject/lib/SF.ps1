@@ -34,6 +34,36 @@ $global:validEt    = @('marker','relay','base')
 $global:validColor = @('red','blue')
 $global:validStat  = @('ok','alert')
 
+# Extended 7-predicate ontology per Zaichyk App C.2 (paper §6.1 SAR scenario):
+#   Survivor  (etype='survivor')     ZoneStatus (etype='zone')
+#   Relay     (etype='relay')        Rescue    (etype='rescue')
+#   Bid       (etype='bid')          AgentPos  (etype='agentpos')
+#   ZoneCoord (etype='zonecoord')
+# Color domain: 4 colors (red/blue/green/yellow) for zone coord / agentpos
+# Status domain: 4 lifecycle states (ok/alert/pending/done) for bid/rescue
+$global:validEtExtended    = @('survivor','zone','relay','rescue','bid','agentpos','zonecoord')
+$global:validColorExtended = @('red','blue','green','yellow')
+$global:validStatExtended  = @('ok','alert','pending','done')
+
+# Initialize-Ontology — switch the global ontology arrays at runtime.
+#   -Extended : use the 7-predicate/4-color/4-status ontology (Zaichyk App C.2).
+#   (no param): use legacy 3-cell lattice (Zaichyk Defn 3.4 default).
+# Idempotent — safe to call multiple times.
+# Switched at load time by caller: dot-source SF.ps1, then Initialize-Ontology -Extended
+# Default load = legacy 3-cell lattice for backward compat with probes 1-5.
+function Initialize-Ontology {
+param([switch]$Extended)
+if ($Extended) {
+$global:validEt    = $global:validEtExtended
+$global:validColor = $global:validColorExtended
+$global:validStat  = $global:validStatExtended
+} else {
+$global:validEt    = @('marker','relay','base')
+$global:validColor = @('red','blue')
+$global:validStat  = @('ok','alert')
+}
+}
+
 # ============================================================================
 # §3.2 ONTOLOGY SLICES & MEMORY PROJECTION
 # ============================================================================
@@ -83,15 +113,33 @@ function Get-SliceProjection {
 }
 
 # Get-AgentLocalMemory — Zaichyk Defn 5.12 (Agent Execution LTS):
-#   M_a(t) = the agent's local memory at time t (Defn 3.2 semantic slice)
+#   M_a(t) = { e in M(t) : a was the proposer of e }
 # In our model, $globalMem is the "global semantic memory"; agent a's
-# local memory M_a(t) is exactly its slice projection pi_{O_a}(M(t)).
-# (This is the simplification: we don't track a separate M_a, since
-# Defn 3.4 ensures all updates are validated and Prop 5.4 isolates
-# failures.)
+# local memory M_a(t) is the set of entries in $globalMem whose
+# (etype,color,status) matches $agentProposalHistory (the agent's own
+# validated proposals), NOT the slice projection pi_{O_a}(M(t)).
+# (This is the post-Wave-1 fix that breaks the TUNED_TO_PASS trivial
+# self-match — see HONEST_CLAIMS.md row 1 + ULTRAWORK_CYCLE_SUMMARY.md.)
 function Get-AgentLocalMemory {
-    param([array]$mem, [int]$idx)
-    return Get-SliceProjection -mem $mem -idx $idx
+    param(
+        [array]$mem,
+        [int]$idx,
+        [array]$agentProposalHistory = @()
+    )
+    # Per Zaichyk Defn 5.12: M_a(t) = { e in M(t) : a was the proposer of e }
+    # We return ONLY the keys this agent has personally validated (its slice within its own history),
+    # not the slice projection of the full global memory.
+    if ($null -eq $agentProposalHistory -or $agentProposalHistory.Count -eq 0) {
+        return @()
+    }
+    $allowed = Get-AllowedKey -idx $idx
+    $result = @($agentProposalHistory | Where-Object {
+        ($_.etype -eq $allowed.etype)  -and
+        ($_.color -eq $allowed.color)  -and
+        ($_.status -eq $allowed.status)
+    })
+    if ($null -eq $result) { return @() }
+    return ,$result
 }
 
 # ============================================================================
@@ -250,39 +298,6 @@ function Test-StutteringStep {
     }
     return $true
 }
-
-# Find-ForwardMatch — given (local transition trace) and (projected global trace),
-# checks if for each local transition there exists a (possibly stuttering) global
-# transition sequence reaching a stuttering-related state. Returns count of
-# local steps without matching global path.
-#
-# Zaichyk Thm 5.13 proof sketch (Appendix A.1):
-#   "for each local transition is either a validated proposal (reflected globally)
-#    or integration of a scoped update already committed to M(t') for some t' ≤ t"
-#
-# Our conservative check: for each local state M_a(t), verify that
-#   - it's stuttering-related to some projected global state pi_{O_a}(M(t'))
-#     for some t' ≤ t, OR
-#   - M_a(t) = pi_{O_a}(M(t)) (already aligned).
-function Find-ForwardMatch {
-    param(
-        [array]$localTrace,    # array of M_a(t) for t=0..T
-        [array]$globalMemTrace, # array of full M(t) for t=0..T
-        [int]$agentIdx          # O_a
-    )
-    $unmatched = 0
-    for ($t = 0; $t -lt $localTrace.Count; $t++) {
-        $local = $localTrace[$t]
-        $found = $false
-        # Search forward through globalMemTrace for any t' ≥ t where projection matches
-        for ($tp = $t; $tp -lt $globalMemTrace.Count; $tp++) {
-            $projection = Get-SliceProjection -mem $globalMemTrace[$tp] -idx $agentIdx
-            if (Test-StutteringStep -M1 $local -M2 $projection) {
-                $found = $true
-                break
-            }
-        }
-        if (-not $found) { $unmatched++ }
-    }
-    return $unmatched
-}
+# End of file. (W8-2: Find-ForwardMatch removed as dead code per Rule C-1;
+# forward-search trivial self-match was the exact bug Wave 1 P0 fix eliminated.
+# Re-introducing it is forbidden; see HONEST_CLAIMS.md Row 1 + Row 2.)

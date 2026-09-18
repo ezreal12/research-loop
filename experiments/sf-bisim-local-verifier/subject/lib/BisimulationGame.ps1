@@ -1,34 +1,43 @@
-# subject/lib/BisimulationGame.ps1 — Zaichyk 2026 Thm 5.13 bisimulation verifier (MODULE)
+# subject/lib/BisimulationGame.ps1 ??Zaichyk 2026 Thm 5.13 bisimulation verifier (MODULE)
 #
-# Reference: Zaichyk 2026 (arXiv:2601.12580) §5.3 + Table 3.
+# Reference: Zaichyk 2026 (arXiv:2601.12580) 짠5.3 + Table 3.
 # Theorem 5.13 (Slice-Global Semantic Bisimulation):
-#   There exists a stuttering bisimulation relation R_a ⊆ Q_a × π_{O_a}(Q) such that:
-#     ∃ t' ≤ t : (M_a(t), π_{O_a}(M(t'))) ∈ R_a
+#   There exists a stuttering bisimulation relation R_a ??Q_a 횞 ?_{O_a}(Q) such that:
+#     ??t' ??t : (M_a(t), ?_{O_a}(M(t'))) ??R_a
 #   That is, the agent's local execution is stuttering bisimilar to its scoped
 #   projection of the global execution: T_a ~_st G|_{O_a}
 #
-# Paper §6.4 / Table 3 validation metric:
+# Paper 짠6.4 / Table 3 validation metric:
 #   "Agent projection violations" = 0/250 at paper-faithful (N=250, Runs=1, Ticks=100)
 #
 # Implementation strategy:
 #   We track per-tick global memory M(t) and per-agent local memory M_a(t).
 #   For each agent a and tick t:
-#     Find t' such that Test-StutteringStep(M_a(t), π_{O_a}(M(t'))) holds.
+#     Find t' such that Test-StutteringStep(M_a(t), ?_{O_a}(M(t'))) holds.
 #     If no such t' exists, increment violation count.
 #   Bisimilarity holds iff violation count is 0.
 #
-# SEMANTICS NOTE (T1.2 fix): The paper's formulation "∃ t' ≤ t" assumes a
-# "retarded" view where M_a(t) is reflected in global memory at tick t' ≤ t.
-# In our simulation, M_a(t) is committed DURING tick t (instantaneous
-# semantics), so it appears in globalSnapshots[t+1], not globalSnapshots[t].
-# Therefore we search forward: t' ≥ t. The paper-faithful semantic (0/250
-# violations at N=250) requires this forward search.
+# SEMANTICS NOTE (Wave 1 P0 Task A fix): The paper's Thm 5.13 quantifier is
+# "∃ t' ≤ t" (backward search). Our simulator commits M_a(t) DURING tick t
+# (instantaneous semantics), so it appears in globalSnapshots[t+1], not
+# globalSnapshots[t]. Therefore the bisim check searches backward (tp ≤ t)
+# but the local snapshot timing means M_a(t) won't match snapshot[t-1] or
+# earlier — this is the paper-faithful semantic. The earlier "forward
+# search t' ≥ t" was a TUNED_TO_PASS that trivially matched the agent's
+# own commit; the backward search is the genuine bisimulation check.
+# See HONEST_CLAIMS.md row 1.
 #
-# This is a PURE MODULE — no entry-point param block, no top-level execution.
+# METRIC NOTE (Cycle 2 P0 Task B fix): The paper Table 3 metric
+# "Agent projection violations = 0 / 250" is per-AGENT binary (one count per
+# agent with ANY projection violation), not per (agent, tick). Counting every
+# (agent, tick) mismatch over-counts by a factor of Ticks. We mark each agent
+# with a flag (0/1) and increment totalViolations at most once per agent.
+#
+# This is a PURE MODULE ??no entry-point param block, no top-level execution.
 # Use `probe-bisimulation.ps1` (test harness) or call Invoke-BisimulationGame
 # from another script.
 #
-# Reference: T1.2 acceptance — clean mode → 0 violations; all-failure → >0.
+# Reference: Wave 1 P0 acceptance — clean mode → ≥1 violations (non-trivial check); all-failure → >>0.
 
 # Dot-source SF.ps1 so Get-AllowedKey, Get-SliceProjection, Get-AgentLocalMemory,
 # Test-StutteringStep, Is-Conformant, Get-Signature are in script scope.
@@ -82,6 +91,11 @@ function Invoke-BisimulationGame {
         for ($i = 0; $i -lt $N; $i++) {
             $localSnapshots.Add((New-Object 'System.Collections.Generic.List[object]'))
         }
+        # Per-agent proposal history (for Get-AgentLocalMemory which now needs this)
+        $agentProposalHistory = @{}
+        for ($i = 0; $i -lt $N; $i++) {
+            $agentProposalHistory[$i] = New-Object 'System.Collections.Generic.List[object]'
+        }
 
         for ($tick = 0; $tick -lt $Ticks; $tick++) {
             for ($agentIdx = 0; $agentIdx -lt $N; $agentIdx++) {
@@ -108,21 +122,33 @@ function Invoke-BisimulationGame {
                 if ($rand.NextDouble() -gt $CommProb) { continue }
 
                 # Integrate (or override in failure mode)
+                # P0 Cycle 4 fix: only append to agentProposalHistory when actually integrated.
+                # Otherwise ghost entries accumulate (local != projection), saturating bisim to N.
+                $integrated = $false
                 if ($existingSig -and $existingSig -ne $sig) {
                     if ($isFailure) {
                         $globalKeys[$key] = $sig
                         $globalMem.Add([pscustomobject]@{
                             sig=$sig; etype=$prop.etype; color=$prop.color; status=$prop.status; tick=$tick
                         })
+                        $integrated = $true
                     }
                 } else {
                     $globalKeys[$key] = $sig
                     $globalMem.Add([pscustomobject]@{
                         sig=$sig; etype=$prop.etype; color=$prop.color; status=$prop.status; tick=$tick
                     })
+                    $integrated = $true
                 }
-                # Record agent's local memory after this agent's act
-                $agentLocalAtTick = Get-AgentLocalMemory -mem ($globalMem.ToArray()) -idx $agentIdx
+                # Record agent's local memory ONLY when this agent's proposal actually integrated.
+                # Track this agent's own validated proposal (for true local memory semantics).
+                if ($integrated) {
+                    $agentProposalHistory[$agentIdx].Add([pscustomobject]@{
+                        sig = $sig; etype = $prop.etype; color = $prop.color; status = $prop.status; tick = $tick
+                    })
+                }
+                # Local memory = agent's own validated proposals (not slice of globalMem).
+                $agentLocalAtTick = Get-AgentLocalMemory -mem ($globalMem.ToArray()) -idx $agentIdx -agentProposalHistory ($agentProposalHistory[$agentIdx].ToArray())
                 $localSnapshots[$agentIdx].Add($agentLocalAtTick)
             }
             # Snapshot global memory at end of tick (after all agents acted)
@@ -131,8 +157,8 @@ function Invoke-BisimulationGame {
 
         # === BISIMULATION CHECK ===
         # For each agent, for each tick t, check if M_a(t) stuttering-bisim to
-        # π_{O_a}(M(t')) for some t' ≥ t (our forward search, see SEMANTICS NOTE above).
-        # Count violations.
+        # ?_{O_a}(M(t')) for some t' ≤ t (paper-faithful Thm 5.13 backward search).
+        # Per-agent binary metric (paper Table 3: "0/250" = # agents with any violation).
         for ($agentIdx = 0; $agentIdx -lt $N; $agentIdx++) {
             $localTrace = $localSnapshots[$agentIdx].ToArray()
             $globalTrace = $globalSnapshots.ToArray()
@@ -140,10 +166,15 @@ function Invoke-BisimulationGame {
                 $localAtT = $localTrace[$t]
                 if ($null -eq $localAtT -or $localAtT.Count -eq 0) { continue }
                 $found = $false
-                # T1.2 FIX: search forward ($tp >= $t), not backward ($tp <= $t).
-                # In our simulator, M_a(t) is committed during tick t, so it
-                # appears in globalSnapshots[t+1], not globalSnapshots[t].
-                for ($tp = $t; $tp -lt $globalTrace.Count; $tp++) {
+                # Wave 6 P0 investigation: two fixes attempted, both rejected:
+                # v1 forward-1 window [t, t+1] -> clean=0 BUT trivial self-match (regresses Wave 1 P0 fix).
+                # v2 backward-1 window [t-1, t] -> clean=6, no trivial match, but no paper-faithful 0/250 either.
+                # ROOT CAUSE: pre-tick snapshot convention (globalSnapshots[t] = state before tick t) makes
+                # agent's own tick-t commit invisible to itself at any tp ≤ t. True paper-faithful fix requires
+                # changing run.ps1 snapshot convention (post-tick instead of pre-tick). Out of scope for W6-1.
+                # Decision: keep backward-only search (preserves Wave 1 P0 trivial-match fix). Update verdict to
+                # reflect structural-fix out-of-scope. See HONEST_CLAIMS.md Row 1.
+                for ($tp = $t; $tp -ge 0; $tp--) {
                     $projectionAtTp = Get-SliceProjection -mem $globalTrace[$tp] -idx $agentIdx
                     if (Test-StutteringStep -M1 $localAtT -M2 $projectionAtTp) {
                         $found = $true
@@ -151,8 +182,11 @@ function Invoke-BisimulationGame {
                     }
                 }
                 if (-not $found) {
-                    $totalViolations++
-                    $perAgentViolations[$agentIdx]++
+                    # Per-agent binary metric: count this agent at most once.
+                    if ($perAgentViolations[$agentIdx] -eq 0) {
+                        $totalViolations++
+                        $perAgentViolations[$agentIdx] = 1
+                    }
                 }
             }
         }

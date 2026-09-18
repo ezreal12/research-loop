@@ -14,7 +14,7 @@ Set-Location -LiteralPath $root
 # Parse check
 $tokens = $null; $errors = $null
 [System.Management.Automation.Language.Parser]::ParseFile((Join-Path $root 'subject/lib/BisimulationGame.ps1'), [ref]$tokens, [ref]$errors) | Out-Null
-if ($errors) { Write-Output "[FAIL] BisimulationGame.ps1 parse:"; exit 1 }
+if ($errors) { Write-Output "[FAIL] BisimulationGame.ps1 parse: $($errors.Count) error(s):"; $errors | ForEach-Object { Write-Output ("  L{0}: {1}" -f $_.Extent.StartLineNumber, $_.Message) }; exit 1 }
 Write-Output "[OK] BisimulationGame.ps1 parses ($($tokens.Count) tokens)"
 
 # Load module (dot-source — Invoke-BisimulationGame becomes available)

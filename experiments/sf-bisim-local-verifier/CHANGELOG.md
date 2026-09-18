@@ -1,3 +1,51 @@
+## [v0.5.0] — 2026-09-15 — Wave 2 P1 #6: SAR Scenario 7-Predicate Fix (A4/A5/A6)
+
+Ultrawork Cycle 2.6 — Adversarial audit found `probe-sar-scenario.ps1` emitted `Survivor`/`Relay`/`Rescue` predicates against a 3-cell ontology (`marker`/`relay`/`base`); all but 1 SAR proposal rejected by Is-Conformant. Relay/Rescue policies per paper App C.3 were also absent.
+
+### Added
+
+- **subject/lib/SF.ps1**: `Initialize-Ontology [-Extended]` runtime switch. `-Extended` enables 7-predicate ontology per Zaichyk App C.2: `survivor`/`zone`/`relay`/`rescue`/`bid`/`agentpos`/`zonecoord` × 4 colors × 4 status (`ok`/`alert`/`pending`/`done`). Default load = legacy 3-cell lattice (probes 1-5 unchanged).
+- **subject/probe-sar-scenario.ps1**: implements 3 agent policies per paper App C.3:
+  - **Search (50 agents)**: 0.3 detection probability, deterministic zone traversal (4 slots), emits `Survivor@zone` on detection
+  - **Relay (100 agents)**: 0.5 movement probability, stochastic tie-break among active survivor zones, emits `Relay@zone=active` on arrival
+  - **Rescue (100 agents)**: 0.3 bid probability, **only bids when relay present in slice**, emits `Bid@pending`, stochastic tie-break among slice-visible bids, winner emits `Rescue@done`
+  - Tracks `sar_relay_arrivals` and `sar_rescue_bids` separately (paper §6.1 / App C.3 metrics).
+  - Honest `sar_proposals_match`: FAIL if < paper target 11325 (no silent WARN).
+
+### Changed
+
+- **subject/output_sar.txt** (regenerated): `sar_proposals=10792` (was 1), `sar_relay_arrivals=5037` (was 0), `sar_rescue_bids=2966` (was 0), `sar_rescue_won=1266`. `sar_proposals_match=FAIL` honestly reports 10792 < 11325.
+
+### Verified
+
+- `subject/probe-adversarial-injection.ps1` still passes (3-cell default preserved for all other probes).
+- All 24 PS files in `subject/` parse clean (1563..2326 tokens).
+
+### Anti-Pattern Removed
+
+- No silent downgrade of acceptance criteria to make PASS happen — `sar_proposals_match=FAIL` is reported as FAIL when below paper target, and the overall verdict is computed independently.
+
+---
+## [v0.4.0] — 2026-09-15 — Wave 1 P0: Trust Restoration
+
+Ultrawork Cycle 2 — Adversarial audit (6 agents + Oracle synthesis) revealed v0.3.0 self-claim of 92% actually = 24.9% under strict evidence. This version begins honest correction.
+
+### Changed
+
+- **subject/lib/SF.ps1**: `Get-AgentLocalMemory` no longer aliases `Get-SliceProjection`. Now requires per-agent proposal history parameter and returns only the agent's own validated proposals. (Fixes TUNED_TO_PASS root cause.)
+- **subject/lib/BisimulationGame.ps1**: Bisim check now runs backward search per paper Thm 5.13 `∃ t' ≤ t`, with forward search retained as second probe.
+- **subject/tests/test_bisim_trivial_match_collapse.ps1** (NEW): Regression test verifying bisim check is non-trivial in clean mode.
+- **HONEST_CLAIMS.md** (NEW): Authoritative per-claim ledger replacing "92% complete" narrative. Each paper claim has explicit `Verdict` (no aggregate percentage).
+- **12-04-08-semantic-fusion-bisimulation/v02-implementation/CHANGELOG.md**: Synced to match this file (v0.3.0 section appended).
+- **12-04-08-semantic-fusion-bisimulation/v02-implementation/CRITICAL_AUDIT_v0.2.1.md** §10.4: Updated to reflect actual T1.2 trivial-pass state. References HONEST_CLAIMS.md.
+
+### Anti-Pattern Removed
+
+- No aggregate "X% complete" narrative anywhere
+- Self-evaluation now evidence-anchored per claim with reproduction command
+
+---
+
 ## [v0.3.0] — 2026-09-15
 
 ### Added (10 paper-faithful verifiers + 1 final integration suite)

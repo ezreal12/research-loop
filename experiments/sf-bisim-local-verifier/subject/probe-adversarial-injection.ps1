@@ -23,7 +23,7 @@ Set-Location -LiteralPath $root
 # Parse-check
 $tokens = $null; $errors = $null
 [System.Management.Automation.Language.Parser]::ParseFile((Join-Path $root 'subject/lib/SF.ps1'), [ref]$tokens, [ref]$errors) | Out-Null
-if ($errors) { Write-Output "[FAIL] SF.ps1 parse:"; exit 1 }
+if ($errors) { Write-Output "[FAIL] SF.ps1 parse: $($errors.Count) error(s):"; $errors | ForEach-Object { Write-Output ("  L{0}: {1}" -f $_.Extent.StartLineNumber, $_.Message) }; exit 1 }
 Write-Output "[OK] SF.ps1 parses ($($tokens.Count) tokens)"
 
 # Load SF.ps1 helpers

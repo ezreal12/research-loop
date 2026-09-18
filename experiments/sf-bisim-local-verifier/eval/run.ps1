@@ -11,7 +11,7 @@ param([string]$Root=".")
 #     failure_local_pass_total=<int>  # sum across failure runs of local pass count
 #     failure_global_hold_total=<int> # #failure runs where global invariant still held
 #
-# Metric (higher is better): "local→global compositionality index"
+# Metric (higher is better): "local?뭛lobal compositionality index"
 #   clean_run_total   = totalRuns - failureRunTotal
 #   clean_global_hold = globalHoldTotal - failureGlobalHld
 #   clean_hold_rate   = clean_global_hold / max(clean_run_total, 1)   in [0,1]
@@ -63,7 +63,10 @@ $knownEvalKeys = @('total_runs','n_agents','local_pass_total','global_hold_total
                    'sar_proposals','sar_invalid_accepted','survivor_detections','sar_event_log',
                    'comm_overhead_at_f1','comm_overhead_curve',
                    'pctl_coverage','pctl_unsupported','pctl_preservation_justified_via',
-                   'adversarial_injected','adversarial_rejected','adversarial_leaked')
+                   'adversarial_injected','adversarial_rejected','adversarial_leaked',
+                   # W3-P2-9 / W3-P2-10 NEW keys (asynchrony + per-agent failure scoping)
+                   'async_ordering','async_prob',
+                   'failure_agent_index','per_agent_global_holds')
 foreach ($ln in $lines) {
     if ($ln -match '^(.+?)=(.+)$') {
         $k = $Matches[1]
@@ -109,5 +112,5 @@ function Round6($x) { [math]::Round($x, 6) }
 # Auxiliary fields on separate lines (not parsed by round.ps1)
 Write-Output ("aux=" + (Round6 $auxEq))
 Write-Output ("aux2=" + (Round6 $auxFail))
-# Final metric line MUST be last and alone — round.ps1 parses it
+# Final metric line MUST be last and alone ??round.ps1 parses it
 Write-Output ("metric=" + (Round6 $base))

@@ -30,7 +30,8 @@ if ($errors -and $errors.Count -gt 0) {
 Write-Output "[OK] Parse: both files clean"
 
 # 2. Run baseline
-& powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $root 'subject/run.ps1') -Seed 42 -N 10 -Runs 10 -Ticks 30 -FailureMode alternating 2>&1 | Out-Null
+# W10 fix: add -LegacyLoop since W7-1 flipped default to -UseSubsystems=$true (design-shifted mono/vfl)
+& powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $root 'subject/run.ps1') -Seed 42 -N 10 -Runs 10 -Ticks 30 -FailureMode alternating -LegacyLoop 2>&1 | Out-Null
 
 # 3. Read output.txt
 $lines = Get-Content (Join-Path $root 'subject/output.txt') -Encoding UTF8

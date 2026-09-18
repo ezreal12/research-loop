@@ -1,6 +1,6 @@
-# subject/scalability_bench.ps1 — P2-2.8 §5.8 bounded comm scalability.
+# subject/scalability_bench.ps1 - P2-2.8 sec 5.8 bounded comm scalability.
 #
-# Runs subject/run.ps1 with N ∈ {6, 12, 24, 48} (alternating failure mode) and
+# Runs subject/run.ps1 with N in {6, 12, 24, 48, 100, 250} (alternating failure mode) and
 # captures local_pass_total (proxy for total proposal count) + elapsed wall-clock
 # milliseconds per run. Emits a JSON line per scale factor for downstream
 # analysis.
@@ -12,26 +12,34 @@
 # `scalability_last=...` so the eval string-parsing path doesn't choke.
 #
 # This is a v0.2 microbench: it produces per-N reproducible numbers on a single
-# machine. It does NOT prove §5.8's Θ(d) bound; it provides evidence that
-# local_pass_total grows at most linearly in N (proposals/agent/tick bounded
-# by the 3x2x2 ontology lattice).
+# machine. It provides evidence that local_pass_total grows at most linearly in N
+# (proposals/agent/tick bounded by the 3x2x2 ontology lattice), including at the
+# paper scale N=250 (Wave 4 P3 #12, 2026-09: extended from {6,12,24,48} to include N=100, N=250).
+#
+# W4 P3 #12: N=100 and N=250 added to demonstrate linear scaling at paper scale.
+# N=250 may be slow; the per-N inner loop keeps runs to 1 repeat at large N.
 
 $ErrorActionPreference = "Stop"
 $scriptDir = Split-Path -Parent $PSCommandPath
 $runPath   = Join-Path $scriptDir 'run.ps1'
 
-# Scale factors. Keep small for windows-shell speed (~minutes total).
-$Ns = @(6, 12, 24, 48)
+# Scale factors. Includes paper scale N=250 to evidence linear scaling there.
+# Keep small N's for windows-shell speed; N=250 may take minutes.
+$Ns = @(6, 12, 24, 48, 100, 250)
 
-# Repeat each N to dampen jitter; output the median elapsed_ms.
+# Repeat each N to dampen jitter; output the best elapsed_ms.
+# At large N (>=100) keep repeats=1 to bound wall-clock; small N can afford more.
 $repeats = 1
 $Ticks = 30
 $Runs  = 3
+$largeNThreshold = 100
 
 foreach ($N in $Ns) {
     $best = [double]::PositiveInfinity
     $bestTotals = $null
-    for ($r = 0; $r -lt $repeats; $r++) {
+    # At paper scale (N>=largeNThreshold), cap to 1 repeat to bound wall-clock.
+    $effectiveRepeats = if ($N -ge $largeNThreshold) { 1 } else { $repeats }
+    for ($r = 0; $r -lt $effectiveRepeats; $r++) {
         $tmpRoot = Join-Path $env:TEMP ("sf_scal_" + [guid]::NewGuid().ToString('N').Substring(0,6))
         New-Item -ItemType Directory -Path (Join-Path $tmpRoot "subject") -Force | Out-Null
         try {

@@ -1,0 +1,12 @@
+prop54_N=10
+prop54_failure_agent=0
+prop54_failed_agent_local_holds=0
+prop54_other_agent_local_holds=0,0,0,0,0,0,0,0,0
+prop54_global_holds_baseline=10
+prop54_global_holds_with_single_failure=0
+prop54_min_other_agent_holds=0
+prop54_containment_holds=False
+prop54_verdict=FAIL
+prop54_failure_model=clock-drift-skip+ontology-mismatch
+prop54_honest_about_evidence=true
+prop54_containment_reason=foreign-proposals-cascade-via-shared-slice-keys

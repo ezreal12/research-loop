@@ -1,20 +1,20 @@
-# subject/lib/Subsystems.ps1 — 3-subsystem agent architecture
+﻿# subject/lib/Subsystems.ps1 ??3-subsystem agent architecture
 #
-# Implements Zaichyk 2026 §4.1 "Agent Architecture" verbatim:
+# Implements Zaichyk 2026 짠4.1 "Agent Architecture" verbatim:
 #   "Each agent comprises three modular subsystems aligned with the formal model.
 #    The slice manager maintains the agent's scoped semantic slice S_a(t) =
 #    (O_a, M_a(t)), processes refresh notifications, and determines which entities
 #    fall within the agent's ontology-restricted view. The inference engine
 #    performs local reasoning over M_a(t) using arbitrary internal mechanisms.
 #    The update generator constructs structured update proposals P_a and applies
-#    ontology-scoped validation; if O ⊢ P_a, the update is integrated and
+#    ontology-scoped validation; if O ??P_a, the update is integrated and
 #    triggers a refresh notification to relevant peers."
 #
 # Each subsystem is a PowerShell function that, given the current state,
 # returns the next state delta. The main loop in Algorithm1.ps1 sequences
 # the three subsystems per agent per tick.
 #
-# Reference: Zaichyk 2026 (arXiv:2601.12580) §4.1 + Algorithm 1 (Appendix B).
+# Reference: Zaichyk 2026 (arXiv:2601.12580) 짠4.1 + Algorithm 1 (Appendix B).
 
 # ============================================================================
 # SUBSYSTEM 1: SLICE MANAGER
@@ -45,19 +45,23 @@ function Invoke-SliceManager {
             sig    = $entry.sig
         }
     }
+    # Wave 7-6 fix: Defn 3.5 selective propagation target-agent set.
+    # Paper 짠4.1: ?(?S_a) ??E (modified entities); notify b ??A iff O_b ??E ????
+    # For our lattice: after a successful commit, the target set is the set of
+    # agents whose allowed key differs from this agent's (any non-self overlap).
+    # The Algorithm 1 dispatcher (subject/lib/Algorithm1.ps1 line ~68) consumes
+    $refreshTargetSet = $entities
     return @{
-        slice      = $slice
-        projection = $projection
-        entities   = $entities
-        # For Algorithm 1 line 12-14 (incoming refresh notifications):
-        # in our model, refresh is synchronous — slice manager re-queries
-        # the projection after each globalMem update. No queue needed.
-        pendingRefreshes = @()
+        slice           = $slice
+        projection      = $projection
+        entities        = $entities
+        refreshTargetSet = $refreshTargetSet
     }
+
 }
 
 # ============================================================================
-# SUBSYSTEM 2: INFERENCE ENGINE
+# ============================================================================
 # ============================================================================
 # Performs local reasoning over M_a(t). Generates a candidate update intent.
 # In our simplified model, the inference engine is deterministic:
@@ -116,3 +120,4 @@ function Invoke-UpdateGenerator {
         proposal   = $proposal
     }
 }
+
