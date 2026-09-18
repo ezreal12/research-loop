@@ -6,3 +6,6 @@ runs/
 # Per-experiment transient state (counter files for SCOUT_LIMIT/HYPOTHESIZE_INTERNAL)
 experiments/**/.scout-streak
 experiments/**/.last-report
+
+# 12-04-08-semantic-fusion-bisimulation: separate git repo (nested), exclude from parent
+12-04-08-semantic-fusion-bisimulation/
